@@ -1,11 +1,11 @@
-const CACHE_NAME = 'jarvis-v1';
+const CACHE_NAME = 'jarvis-v3.0';
 const ASSETS = [
   '/',
-  '/static/styles.css',
-  '/static/app.js',
+  '/static/styles.css?v=3.0',
+  '/static/app.js?v=3.0',
   '/static/icon-192.png',
   '/static/icon-512.png',
-  '/static/manifest.json'
+  '/manifest.json'
 ];
 
 self.addEventListener('install', (e) => {
@@ -25,8 +25,16 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  // Network-first strategy for dynamic API and websockets
-  if (e.request.url.includes('/api/') || e.request.url.includes('/ws') || e.request.url.includes('/status')) {
+  // Always network-first / direct network for API endpoints
+  if (
+    e.request.url.includes('/api/') || 
+    e.request.url.includes('/query') || 
+    e.request.url.includes('/status') || 
+    e.request.url.includes('/health') || 
+    e.request.url.includes('/notes') || 
+    e.request.url.includes('/contacts') || 
+    e.request.url.includes('/ws')
+  ) {
     return;
   }
   e.respondWith(

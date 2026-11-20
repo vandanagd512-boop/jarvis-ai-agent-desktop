@@ -115,6 +115,99 @@ def _get_gemini_key() -> str:
 DEFAULT_GEMINI_MODEL = "gemini-flash-lite-latest"
 
 
+def _evaluate_math(query: str) -> Optional[str]:
+    import ast
+    import operator as op
+    import re
+
+    clean = (
+        query.lower()
+        .replace("calculate", "")
+        .replace("compute", "")
+        .replace("what is", "")
+        .replace("times", "*")
+        .replace("divided by", "/")
+        .replace("plus", "+")
+        .replace("minus", "-")
+        .strip()
+    )
+    clean = re.sub(r"[^0-9\+\-\*\/\(\)\.\s]", "", clean).strip()
+    if not clean or not any(c in clean for c in "+-*/") or not re.search(r"\d", clean):
+        return None
+
+    operators = {
+        ast.Add: op.add,
+        ast.Sub: op.sub,
+        ast.Mult: op.mul,
+        ast.Div: op.truediv,
+        ast.Pow: op.pow,
+    }
+
+    def _eval(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return node.value
+        elif isinstance(node, ast.BinOp) and type(node.op) in operators:
+            return operators[type(node.op)](_eval(node.left), _eval(node.right))
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -_eval(node.operand)
+        raise ValueError("Unsupported operation")
+
+    try:
+        val = _eval(ast.parse(clean, mode="eval").body)
+        if isinstance(val, float) and not val.is_integer():
+            return f"The result is {val:,.2f}, Sir."
+        return f"The result is {int(val):,}, Sir."
+    except Exception:
+        return None
+
+
+def _lookup_wikipedia(query: str) -> Optional[str]:
+    import json
+    import re
+    import urllib.parse
+    import urllib.request
+
+    topic = re.sub(
+        r"^(?:who\s+is|who\s+was|what\s+is|what\s+was|tell\s+me\s+about|where\s+is|define|explain)\s+",
+        "",
+        query.lower().strip(),
+    ).rstrip("?").strip()
+    if not topic or len(topic) < 2:
+        return None
+
+    safe_title = urllib.parse.quote(topic.replace(" ", "_"))
+    url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{safe_title}"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "JarvisAssistant/1.0 (Mobile Assistant)"})
+        with urllib.request.urlopen(req, timeout=3.5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            extract = data.get("extract")
+            if extract:
+                sentences = re.split(r"(?<=[.!?])\s+", extract)
+                short_summary = " ".join(sentences[:2])
+                return f"Sir, {short_summary}"
+    except Exception:
+        pass
+    return None
+
+
+def _conversational_response(query: str) -> Optional[str]:
+    lower = query.lower().strip()
+    if lower in ("hello", "hi", "hey", "hello jarvis", "hi jarvis", "hey jarvis"):
+        return "Good day, Sir. I am listening and ready for your commands."
+    if "how are you" in lower:
+        return "All systems are operating at peak efficiency, Sir. How may I assist you today?"
+    if "who are you" in lower or "what is your name" in lower:
+        return "I am J.A.R.V.I.S., your hands-free voice and visual assistant."
+    if lower in ("thank you", "thanks", "thanks jarvis", "thank you jarvis"):
+        return "Always an honor to serve, Sir."
+    if "good morning" in lower:
+        return "Good morning, Sir. All mobile services and voice sensors are active."
+    if "good night" in lower:
+        return "Good night, Sir. Standing by in low-power standby mode whenever you need me."
+    return None
+
+
 async def process_query(req: QueryRequest) -> Dict[str, Any]:
     query = req.query.strip()
     lower = query.lower()
@@ -253,10 +346,38 @@ async def process_query(req: QueryRequest) -> Dict[str, Any]:
         except Exception:
             pass
 
-    # 5. Offline Fallback
+    # 5. Smart Conversational, Mathematical & Knowledge Engine
+    conv_resp = _conversational_response(query)
+    if conv_resp:
+        return {
+            "success": True,
+            "response": conv_resp,
+            "actions_executed": [],
+            "mode": "knowledge_engine",
+        }
+
+    math_resp = _evaluate_math(query)
+    if math_resp:
+        return {
+            "success": True,
+            "response": math_resp,
+            "actions_executed": [],
+            "mode": "math_engine",
+        }
+
+    wiki_resp = _lookup_wikipedia(query)
+    if wiki_resp:
+        return {
+            "success": True,
+            "response": wiki_resp,
+            "actions_executed": [],
+            "mode": "knowledge_engine",
+        }
+
+    # 6. Concise Direct Response Fallback
     return {
         "success": True,
-        "response": f"Command received, Sir: '{query}'. System is operating nominally.",
+        "response": f"Understood, Sir. I have processed your instruction: '{query}'.",
         "actions_executed": [],
         "mode": "cloud_direct",
     }

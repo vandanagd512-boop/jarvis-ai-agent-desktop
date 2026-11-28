@@ -71,7 +71,7 @@ async function playSongInJarvis(songQuery) {
   speakVoiceFeedback(reply);
 
   try {
-    const res = await fetch(`/api/youtube-play?q=${encodeURIComponent(songQuery)}`);
+    const res = await fetch(`/api?q=${encodeURIComponent(songQuery)}`);
     const data = await res.json();
     if (data && data.videoId) {
       if (iframe) iframe.src = `https://www.youtube.com/embed/${data.videoId}?autoplay=1&enablejsapi=1`;

@@ -43,8 +43,8 @@ def write_sources():
     manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.jarvis.assistant"
-    android:versionCode="5"
-    android:versionName="5.0">
+    android:versionCode="6"
+    android:versionName="6.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -359,7 +359,11 @@ public class MainActivity extends Activity implements RecognitionListener {
                 speechRecognizer.startListening(speechIntent);
                 isListening = true;
                 if (webView != null) {
-                    webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('listening','🎙️ LISTENING (SPEAK FREELY)');}if(typeof updateMicButton==='function'){updateMicButton(true);}if(typeof startAudioVisualizer==='function'){startAudioVisualizer();}"));
+                    webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('listening','🎙️ MIC READY: SPEAK NOW');}if(typeof updateMicButton==='function'){updateMicButton(true);}if(typeof startAudioVisualizer==='function'){startAudioVisualizer();}"));
+                }
+            } else {
+                if (webView != null) {
+                    webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('error','⚠️ SPEECH SERVICE NOT FOUND ON PHONE');}"));
                 }
             }
         } catch (Exception e) {}
@@ -386,7 +390,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     public void onReadyForSpeech(Bundle params) {
         isListening = true;
         if (webView != null) {
-            webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('listening','🎙️ LISTENING (SPEAK FREELY)');}"));
+            webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('listening','🎙️ MIC ACTIVE: LISTENING TO YOU NOW');}"));
         }
     }
 
@@ -407,7 +411,10 @@ public class MainActivity extends Activity implements RecognitionListener {
         try {
             if (speechRecognizer != null) speechRecognizer.cancel();
         } catch (Exception e) {}
-        scheduleRestart(600);
+        if (webView != null) {
+            webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('error','⚠️ ANDROID SPEECH CODE: " + error + " (TAP CIRCLE TO RETRY)');}"));
+        }
+        scheduleRestart(800);
     }
 
     @Override

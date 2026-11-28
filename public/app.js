@@ -418,8 +418,14 @@ function initWebSpeech() {
     };
 
     speechRecognizer.onerror = (event) => {
-      if (event.error !== "no-speech" && event.error !== "aborted") {
-        console.warn("Speech recognition notice:", event.error);
+      console.warn("Speech recognition notice:", event.error);
+      const badge = document.getElementById("voiceStateBadge");
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        updateVoiceStateUI("error", "⚠️ MIC BLOCKED: TAP TO GRANT PERMISSION");
+      } else if (event.error === "network") {
+        updateVoiceStateUI("error", "⚠️ SPEECH NETWORK TIMEOUT — TAP TO RETRY");
+      } else if (event.error === "audio-capture") {
+        updateVoiceStateUI("error", "⚠️ NO MIC DETECTED — CHECK PERMISSIONS");
       }
     };
 

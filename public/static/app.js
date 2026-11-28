@@ -88,6 +88,100 @@ function closeMusicPlayer() {
 // Audio visualizer canvas
 const canvas = document.getElementById("visualizerCanvas");
 const ctx = canvas ? canvas.getContext("2d") : null;
+let hasSpokenInitialGreeting = false;
+
+// --- Screen Wake Lock API (Keeps Phone Awake for Blind Users) ---
+let wakeLockSentinel = null;
+async function requestScreenWakeLock() {
+  try {
+    if ('wakeLock' in navigator) {
+      wakeLockSentinel = await navigator.wakeLock.request('screen');
+      wakeLockSentinel.addEventListener('release', () => {
+        if (isHandsFreeActive && document.visibilityState === 'visible') {
+          setTimeout(requestScreenWakeLock, 1000);
+        }
+      });
+    }
+  } catch (err) {}
+}
+
+// --- Haptic Feedback for Blind Navigation ---
+function vibratePhone(pattern) {
+  try {
+    if ('vibrate' in navigator) {
+      navigator.vibrate(pattern);
+    }
+  } catch (e) {}
+}
+
+// --- Audio Earcons (High-Contrast Audio Cues for the Blind) ---
+function playEarcon(type) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (type === "listen") {
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.15);
+    } else if (type === "done") {
+      osc.frequency.setValueAtTime(523, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(784, ctx.currentTime + 0.15);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.2);
+    }
+  } catch (e) {}
+}
+
+// --- MediaSession (Bluetooth Headset / Earphone Button Controller) ---
+function initMediaSession() {
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: "J.A.R.V.I.S. Eyes & Voice Assistant",
+        artist: "Hands-Free Mobile AI for Blind Users",
+        album: "Active Assistant",
+        artwork: [
+          { src: "/static/icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "/static/icon-512.png", sizes: "512x512", type: "image/png" }
+        ]
+      });
+
+      const handleHeadsetClick = () => {
+        vibratePhone([50, 40, 50]);
+        playEarcon("listen");
+        if (speechRecognizer) {
+          try { speechRecognizer.start(); } catch (e) {}
+        }
+      };
+
+      navigator.mediaSession.setActionHandler('play', handleHeadsetClick);
+      navigator.mediaSession.setActionHandler('pause', handleHeadsetClick);
+      navigator.mediaSession.setActionHandler('nexttrack', () => triggerVoiceVisionCamera());
+    } catch (e) {}
+  }
+}
+
+// --- Background Audio Keep-Alive ---
+let silentAudioLoop = null;
+function startBackgroundAudioKeepAlive() {
+  try {
+    if (!silentAudioLoop) {
+      silentAudioLoop = new Audio("data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA");
+      silentAudioLoop.loop = true;
+    }
+    silentAudioLoop.play().catch(() => {});
+  } catch (e) {}
+}
 
 // --- Initialization on Load ---
 window.addEventListener("DOMContentLoaded", () => {
@@ -97,13 +191,32 @@ window.addEventListener("DOMContentLoaded", () => {
   initWebSpeech();
   initKeyboardShortcuts();
   loadNotes();
+  initMediaSession();
+  requestScreenWakeLock();
 
-  // Allow first user tap anywhere to unlock audio context & speech recognition
+  // Allow first user tap anywhere to unlock audio, wake lock & speech recognition
   document.body.addEventListener("click", () => {
+    startBackgroundAudioKeepAlive();
+    requestScreenWakeLock();
+    playEarcon("listen");
+    if (!hasSpokenInitialGreeting) {
+      hasSpokenInitialGreeting = true;
+      speakVoiceFeedback("JARVIS online and listening, Sir. Speak freely at any time.");
+    }
     if (isHandsFreeActive && !isListening && speechRecognizer && !isSpeakingTts) {
       try { speechRecognizer.start(); } catch (e) {}
     }
   }, { once: true });
+
+  // Re-acquire wake lock on visibility restore
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      requestScreenWakeLock();
+      if (isHandsFreeActive && !isListening && !isSpeakingTts && speechRecognizer) {
+        try { speechRecognizer.start(); } catch (e) {}
+      }
+    }
+  });
 });
 
 // --- Live Clock ---

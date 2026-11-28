@@ -43,12 +43,13 @@ def write_sources():
     manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.jarvis.assistant"
-    android:versionCode="4"
-    android:versionName="4.0">
+    android:versionCode="5"
+    android:versionName="5.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -57,6 +58,12 @@ def write_sources():
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:label="@string/app_name"
@@ -149,19 +156,6 @@ public class MainActivity extends Activity implements RecognitionListener {
     private Intent speechIntent;
     private boolean isListening = false;
     private Handler handler = new Handler(Looper.getMainLooper());
-
-    public static class VoiceDialogLauncher implements Runnable {
-        private MainActivity activity;
-        public VoiceDialogLauncher(MainActivity a) {
-            this.activity = a;
-        }
-        @Override
-        public void run() {
-            if (activity != null) {
-                activity.launchVoiceDialog();
-            }
-        }
-    }
 
     public static class NativeListenerRunner implements Runnable {
         private MainActivity activity;
@@ -338,6 +332,10 @@ public class MainActivity extends Activity implements RecognitionListener {
 
     private void initSpeech() {
         try {
+            if (speechRecognizer != null) {
+                try { speechRecognizer.destroy(); } catch (Exception e) {}
+                speechRecognizer = null;
+            }
             if (SpeechRecognizer.isRecognitionAvailable(this)) {
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
                 speechRecognizer.setRecognitionListener(this);
@@ -345,53 +343,24 @@ public class MainActivity extends Activity implements RecognitionListener {
                 speechIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 speechIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
                 speechIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                speechIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
                 startNativeListening();
             }
         } catch (Exception e) {}
     }
 
-    public void launchVoiceDialog() {
-        try {
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "JARVIS is Listening: Speak your command...");
-            startActivityForResult(intent, 202);
-        } catch (Exception e) {
-            Toast.makeText(this, "JARVIS Background Listening...", Toast.LENGTH_SHORT).show();
-            startNativeListening();
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 202 && resultCode == RESULT_OK && data != null) {
-            ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (matches != null && !matches.isEmpty()) {
-                final String text = matches.get(0).replace("'", "\\'");
-                Toast.makeText(this, "JARVIS Heard: " + matches.get(0), Toast.LENGTH_SHORT).show();
-                if (webView != null) {
-                    webView.post(new JSDispatcher(webView, "if(typeof handleVoiceCommandDispatcher==='function'){handleVoiceCommandDispatcher('" + text + "');}"));
-                }
-            }
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == 101) {
-            initSpeech();
-        }
-    }
-
     public void executeStartListening() {
         try {
+            if (speechRecognizer == null) {
+                initSpeech();
+            }
             if (speechRecognizer != null && speechIntent != null) {
                 try { speechRecognizer.cancel(); } catch (Exception e) {}
                 speechRecognizer.startListening(speechIntent);
                 isListening = true;
+                if (webView != null) {
+                    webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('listening','🎙️ LISTENING (SPEAK FREELY)');}if(typeof updateMicButton==='function'){updateMicButton(true);}if(typeof startAudioVisualizer==='function'){startAudioVisualizer();}"));
+                }
             }
         } catch (Exception e) {}
     }
@@ -417,7 +386,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     public void onReadyForSpeech(Bundle params) {
         isListening = true;
         if (webView != null) {
-            webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('listening','🎙️ NATIVE LISTENING (SPEAK FREELY)');}"));
+            webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('listening','🎙️ LISTENING (SPEAK FREELY)');}"));
         }
     }
 
@@ -438,7 +407,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         try {
             if (speechRecognizer != null) speechRecognizer.cancel();
         } catch (Exception e) {}
-        scheduleRestart(1200);
+        scheduleRestart(600);
     }
 
     @Override
@@ -449,11 +418,11 @@ public class MainActivity extends Activity implements RecognitionListener {
             if (matches != null && !matches.isEmpty()) {
                 final String text = matches.get(0).replace("'", "\\'");
                 if (webView != null) {
-                    webView.post(new JSDispatcher(webView, "if(typeof handleVoiceCommandDispatcher==='function'){handleVoiceCommandDispatcher('" + text + "');}"));
+                    webView.post(new JSDispatcher(webView, "const t=document.getElementById('liveTranscript');if(t)t.innerText=" + "\\\"" + text + "\\\";if(typeof handleVoiceCommandDispatcher==='function'){handleVoiceCommandDispatcher('" + text + "');}"));
                 }
             }
         }
-        scheduleRestart(600);
+        scheduleRestart(800);
     }
 
     @Override

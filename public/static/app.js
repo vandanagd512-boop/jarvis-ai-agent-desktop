@@ -8,10 +8,82 @@ let speechRecognizer = null;
 let isListening = false;
 let isHandsFreeActive = true;
 let isSpeakingTts = false;
+let isProcessingCommand = false;
+let lastCommandTimestamp = 0;
 let autoRestartTimer = null;
+let awaitingContactFor = null; // Holds { name: string, pendingMessage: string }
 let audioContext = null;
 let analyser = null;
 let animationFrameId = null;
+
+// --- Built-in Contact Directory (Spoken Names to International Numbers) ---
+const SYSTEM_CONTACTS = {
+  "nandu": "+919876543210",
+  "alex": "+1234567890",
+  "mom": "+1234567891",
+  "mother": "+1234567891",
+  "dad": "+1234567892",
+  "father": "+1234567892",
+  "sister": "+1234567893",
+  "brother": "+1234567894",
+  "friend": "+919876543210"
+};
+
+function getContactPhone(name) {
+  if (!name) return "";
+  const clean = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  try {
+    const userContacts = JSON.parse(localStorage.getItem("jarvis_user_contacts") || "{}");
+    if (userContacts[clean]) return userContacts[clean];
+  } catch (e) {}
+  if (SYSTEM_CONTACTS[clean]) return SYSTEM_CONTACTS[clean];
+  return "";
+}
+
+function saveUserContact(name, phone) {
+  if (!name || !phone) return;
+  const clean = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const cleanPhone = phone.startsWith("+") ? phone : ("+" + phone.replace(/[^\d]/g, ""));
+  try {
+    const userContacts = JSON.parse(localStorage.getItem("jarvis_user_contacts") || "{}");
+    userContacts[clean] = cleanPhone;
+    localStorage.setItem("jarvis_user_contacts", JSON.stringify(userContacts));
+  } catch (e) {}
+}
+
+// --- Direct YouTube Music Player Controller ---
+function playSongInJarvis(songQuery) {
+  const modal = document.getElementById("jarvisMusicPlayerModal");
+  const iframe = document.getElementById("youtubeIframePlayer");
+  const title = document.getElementById("playerTitle");
+  
+  if (modal) modal.classList.remove("hidden");
+  if (title) title.innerText = `NOW PLAYING: ${songQuery.toUpperCase()}`;
+  if (iframe) {
+    iframe.src = `https://www.youtube.com/embed?listType=search&list=${encodeURIComponent(songQuery)}&autoplay=1&enablejsapi=1`;
+  }
+
+  const reply = `Playing ${songQuery} on YouTube now, Sir.`;
+  appendChatMessage("assistant", reply);
+  speakVoiceFeedback(reply);
+}
+
+function stopSongInJarvis() {
+  const modal = document.getElementById("jarvisMusicPlayerModal");
+  const iframe = document.getElementById("youtubeIframePlayer");
+  if (iframe) iframe.src = "";
+  if (modal) modal.classList.add("hidden");
+  const reply = "Music playback stopped, Sir.";
+  appendChatMessage("assistant", reply);
+  speakVoiceFeedback(reply);
+}
+
+function closeMusicPlayer() {
+  const modal = document.getElementById("jarvisMusicPlayerModal");
+  const iframe = document.getElementById("youtubeIframePlayer");
+  if (iframe) iframe.src = "";
+  if (modal) modal.classList.add("hidden");
+}
 
 // Audio visualizer canvas
 const canvas = document.getElementById("visualizerCanvas");
@@ -121,6 +193,14 @@ function initWebSpeech() {
     };
 
     speechRecognizer.onresult = (event) => {
+      // Discard all audio if JARVIS is talking, processing another command, or in cooldown
+      if (isSpeakingTts || isProcessingCommand || window.speechSynthesis.speaking) {
+        return;
+      }
+      if (Date.now() - lastCommandTimestamp < 1200) {
+        return;
+      }
+
       let interim = "";
       let final = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -137,7 +217,7 @@ function initWebSpeech() {
         transcriptEl.innerText = `"${spoken}"`;
       }
 
-      // When speech sentence is final, process immediately
+      // When speech sentence is final, process immediately with concurrency lock
       if (event.results[event.results.length - 1].isFinal && final.trim()) {
         const cleanCommand = final.trim();
         handleVoiceCommandDispatcher(cleanCommand);
@@ -145,7 +225,7 @@ function initWebSpeech() {
     };
 
     speechRecognizer.onerror = (event) => {
-      if (event.error !== "no-speech") {
+      if (event.error !== "no-speech" && event.error !== "aborted") {
         console.warn("Speech recognition notice:", event.error);
       }
     };
@@ -155,16 +235,16 @@ function initWebSpeech() {
       updateMicButton(false);
       stopAudioVisualizer();
 
-      // Infinite hands-free auto-restart loop
-      if (isHandsFreeActive && !isSpeakingTts) {
+      // Infinite hands-free auto-restart loop (strictly checked for total audio idle)
+      if (isHandsFreeActive && !isSpeakingTts && !isProcessingCommand && !window.speechSynthesis.speaking) {
         clearTimeout(autoRestartTimer);
         autoRestartTimer = setTimeout(() => {
-          if (isHandsFreeActive && !isSpeakingTts) {
+          if (isHandsFreeActive && !isSpeakingTts && !isProcessingCommand && !window.speechSynthesis.speaking) {
             try {
               speechRecognizer.start();
             } catch (e) {}
           }
-        }, 200);
+        }, 300);
       } else if (!isHandsFreeActive) {
         updateVoiceStateUI("standby", "STANDBY (CLICK TO TALK)");
       }
@@ -221,7 +301,22 @@ function parseYouTubeCommand(text) {
   };
 }
 
-// --- WhatsApp Parser: Handles "open whatsapp send message to X hello", "text X hello" ---
+// --- Helper: Extract Spoken Phone Number (digits or word numbers) ---
+function extractSpokenPhoneNumber(text) {
+  if (!text) return "";
+  const wordMap = {
+    "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4",
+    "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9"
+  };
+  let normalized = text.toLowerCase();
+  for (const [w, d] of Object.entries(wordMap)) {
+    normalized = normalized.replace(new RegExp(`\\b${w}\\b`, "g"), d);
+  }
+  const digits = normalized.replace(/[^\d]/g, "");
+  return digits;
+}
+
+// --- WhatsApp Parser: Handles "open whatsapp send message to X hello", "text X hello", "say hi to X" ---
 function parseWhatsAppCommand(text) {
   let lower = text.toLowerCase().trim();
   if (
@@ -229,7 +324,9 @@ function parseWhatsAppCommand(text) {
     !lower.startsWith("send message to") &&
     !lower.startsWith("text ") &&
     !lower.startsWith("message ") &&
-    !lower.startsWith("msg ")
+    !lower.startsWith("msg ") &&
+    !lower.startsWith("say hi to ") &&
+    !lower.startsWith("say hello to ")
   ) {
     return null;
   }
@@ -242,22 +339,27 @@ function parseWhatsAppCommand(text) {
   let recipient = "";
   let message = "";
 
-  let m = body.match(/^([a-zA-Z0-9_+]+)\s+(?:saying|that|with\s+message|message)?\s+(.*)$/i);
-  if (m && m[1] && m[2]) {
-    recipient = m[1].trim();
-    message = m[2].trim();
+  if (lower.startsWith("say hi to ") || lower.startsWith("say hello to ")) {
+    recipient = lower.replace(/^say\s+(?:hi|hello)\s+to\s+/i, "").trim().split(/\s+/)[0];
+    message = "Hi!";
   } else {
-    m = body.match(/^(.*)\s+to\s+([a-zA-Z0-9_+]+)$/i);
+    let m = body.match(/^([a-zA-Z0-9_+]+)\s+(?:saying|that|with\s+message|message)?\s+(.*)$/i);
     if (m && m[1] && m[2]) {
-      recipient = m[2].trim();
-      message = m[1].trim();
+      recipient = m[1].trim();
+      message = m[2].trim();
     } else {
-      const parts = body.split(/\s+/);
-      if (parts.length >= 2) {
-        recipient = parts[0];
-        message = parts.slice(1).join(" ");
-      } else if (parts.length === 1 && !["app", "chat", "web", "whatsapp"].includes(parts[0])) {
-        recipient = parts[0];
+      m = body.match(/^(.*)\s+to\s+([a-zA-Z0-9_+]+)$/i);
+      if (m && m[1] && m[2]) {
+        recipient = m[2].trim();
+        message = m[1].trim();
+      } else {
+        const parts = body.split(/\s+/);
+        if (parts.length >= 2) {
+          recipient = parts[0];
+          message = parts.slice(1).join(" ");
+        } else if (parts.length === 1 && !["app", "chat", "web", "whatsapp"].includes(parts[0])) {
+          recipient = parts[0];
+        }
       }
     }
   }
@@ -267,13 +369,16 @@ function parseWhatsAppCommand(text) {
   }
 
   let phone = "";
+  let missingPhone = false;
+
   if (recipient) {
     if (/^\+?\d{7,15}$/.test(recipient)) {
       phone = recipient;
-    } else if (recipient === "alex") {
-      phone = "+1234567890";
-    } else if (recipient === "mom" || recipient === "mother") {
-      phone = "+1987654321";
+    } else {
+      phone = getContactPhone(recipient);
+      if (!phone) {
+        missingPhone = true;
+      }
     }
   }
 
@@ -286,46 +391,148 @@ function parseWhatsAppCommand(text) {
   }
 
   let reply = "Opening WhatsApp, Sir.";
-  if (recipient && message) {
-    reply = `Sending message to ${recipient} on WhatsApp: "${message}", Sir.`;
-  } else if (recipient) {
-    reply = `Opening WhatsApp chat with ${recipient}, Sir.`;
+  if (recipient && message && !missingPhone) {
+    reply = `Sending message to ${recipient.charAt(0).toUpperCase() + recipient.slice(1)} on WhatsApp: "${message}", Sir.`;
+  } else if (recipient && !missingPhone) {
+    reply = `Opening WhatsApp chat with ${recipient.charAt(0).toUpperCase() + recipient.slice(1)}, Sir.`;
   } else if (message) {
     reply = `Opening WhatsApp with message ready, Sir.`;
   }
 
-  return { recipient, message, url: waUrl, reply };
+  return { recipient, message, url: waUrl, reply, missingPhone };
 }
 
 // --- Voice Command Dispatcher (Handles Natural Hands-Free Spoken Intent) ---
 async function handleVoiceCommandDispatcher(rawSpoken) {
-  let spoken = rawSpoken.toLowerCase().trim();
-  spoken = spoken.replace(/^(?:hey\s+|ok\s+|hi\s+)?jarvis[,:\s]*/i, "").trim();
-  if (!spoken) return;
-
-  console.log("Voice Command:", spoken);
-
-  // 1. YouTube Intent (e.g. "open yout play song believer", "play believer on youtube")
-  const ytIntent = parseYouTubeCommand(spoken);
-  if (ytIntent) {
-    try { window.open(ytIntent.url, "_blank"); } catch (e) {}
-    appendChatMessage("user", rawSpoken);
-    appendChatMessage("assistant", ytIntent.reply);
-    speakVoiceFeedback(ytIntent.reply);
+  // Concurrency & overlap prevention lock
+  if (isSpeakingTts || isProcessingCommand || window.speechSynthesis.speaking) {
+    return;
+  }
+  if (Date.now() - lastCommandTimestamp < 1200) {
     return;
   }
 
-  // 2. WhatsApp Intent (e.g. "open whatsapp send message hello to alex", "text mom I will be late")
+  isProcessingCommand = true;
+  lastCommandTimestamp = Date.now();
+
+  // Immediately abort recognizer so it cannot queue more speech while we handle this
+  if (speechRecognizer) {
+    try { speechRecognizer.abort(); } catch (e) {}
+  }
+
+  let spoken = rawSpoken.toLowerCase().trim();
+  spoken = spoken.replace(/^(?:hey\s+|ok\s+|hi\s+)?jarvis[,:\s]*/i, "").trim();
+  if (!spoken) {
+    isProcessingCommand = false;
+    return;
+  }
+
+  console.log("Voice Command Executing:", spoken);
+
+  // 0. Contact Number Prompt Reply (e.g. user was asked "what is Nandu's number?")
+  if (awaitingContactFor) {
+    const digits = extractSpokenPhoneNumber(rawSpoken);
+    if (digits && digits.length >= 7) {
+      const targetName = awaitingContactFor.name;
+      const targetMsg = awaitingContactFor.pendingMessage || "Hi!";
+      saveUserContact(targetName, "+" + digits);
+      awaitingContactFor = null;
+
+      const reply = `Saved ${targetName.toUpperCase()} with phone number ${digits}. Opening WhatsApp chat now, Sir.`;
+      appendChatMessage("user", rawSpoken);
+      appendChatMessage("assistant", reply);
+      
+      const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(targetMsg)}`;
+      try { window.open(waUrl, "_blank"); } catch (e) {}
+      speakVoiceFeedback(reply);
+      return;
+    }
+  }
+
+  // 1. Music Playback Controls (Stop / Pause / Close)
+  if (
+    spoken === "stop music" ||
+    spoken === "stop song" ||
+    spoken === "pause music" ||
+    spoken === "close music" ||
+    spoken === "stop playing"
+  ) {
+    appendChatMessage("user", rawSpoken);
+    stopSongInJarvis();
+    return;
+  }
+
+  // 2. Direct Contact Saving by Voice: "Save contact Nandu 9876543210"
+  if (spoken.startsWith("save contact ") || spoken.startsWith("add contact ")) {
+    const parts = spoken.replace(/^(?:save|add)\s+contact\s+/i, "").split(/\s+/);
+    if (parts.length >= 2) {
+      const name = parts[0];
+      const digits = extractSpokenPhoneNumber(parts.slice(1).join(" "));
+      if (digits && digits.length >= 7) {
+        saveUserContact(name, "+" + digits);
+        const reply = `Contact ${name.toUpperCase()} has been saved with number ${digits}, Sir.`;
+        appendChatMessage("user", rawSpoken);
+        appendChatMessage("assistant", reply);
+        speakVoiceFeedback(reply);
+        return;
+      }
+    }
+  }
+
+  // 3. YouTube Intent with Auto-Playing Song Player
+  const ytIntent = parseYouTubeCommand(spoken);
+  if (ytIntent) {
+    appendChatMessage("user", rawSpoken);
+    if (ytIntent.song) {
+      // Actually play the song directly inside the embedded player with audio stream
+      playSongInJarvis(ytIntent.song);
+    } else {
+      // Just opening YouTube homepage
+      try { window.open(ytIntent.url, "_blank"); } catch (e) {}
+      appendChatMessage("assistant", ytIntent.reply);
+      speakVoiceFeedback(ytIntent.reply);
+    }
+    return;
+  }
+
+  // 4. WhatsApp Intent with Smart Contact Resolution
   const waIntent = parseWhatsAppCommand(spoken);
   if (waIntent) {
-    try { window.open(waIntent.url, "_blank"); } catch (e) {}
     appendChatMessage("user", rawSpoken);
+    if (waIntent.missingPhone) {
+      // Prompt user by voice for missing phone number
+      const askMsg = `I do not have a phone number for ${waIntent.recipient}, Sir. Please speak ${waIntent.recipient}'s phone number.`;
+      awaitingContactFor = { name: waIntent.recipient, pendingMessage: waIntent.message || "Hi!" };
+      appendChatMessage("assistant", askMsg);
+      speakVoiceFeedback(askMsg);
+      return;
+    }
+
+    try { window.open(waIntent.url, "_blank"); } catch (e) {}
     appendChatMessage("assistant", waIntent.reply);
     speakVoiceFeedback(waIntent.reply);
     return;
   }
 
-  // 3. Instagram Intent
+  // 5. Google Play Store Intent
+  if (spoken.includes("play store") || spoken.includes("playstore") || spoken.includes("app store") || spoken.startsWith("install ")) {
+    const appQuery = spoken
+      .replace(/^(?:open\s+)?(?:play\s*store|playstore|app\s*store)\s*(?:for|search)?/i, "")
+      .replace(/^install\s+/i, "")
+      .replace(/^download\s+/i, "")
+      .trim();
+    const psUrl = appQuery
+      ? `https://play.google.com/store/search?q=${encodeURIComponent(appQuery)}&c=apps`
+      : "https://play.google.com/store/apps";
+    try { window.open(psUrl, "_blank"); } catch (e) {}
+    const reply = appQuery ? `Opening Google Play Store for ${appQuery}, Sir.` : "Opening Google Play Store, Sir.";
+    appendChatMessage("user", rawSpoken);
+    appendChatMessage("assistant", reply);
+    speakVoiceFeedback(reply);
+    return;
+  }
+
+  // 6. Instagram Intent
   if (spoken.includes("instagram") || spoken.includes("insta")) {
     try { window.open("https://www.instagram.com", "_blank"); } catch (e) {}
     const reply = "Opening Instagram, Sir.";
@@ -453,10 +660,13 @@ async function sendQuery(queryText) {
   }
 }
 
-// --- Text-to-Speech Voice Output (Clean Speech for Blind Users) ---
-function speakVoiceFeedback(text) {
+// --- Text-to-Speech Voice Output (Clean Speech with Echo Isolation) ---
+function speakVoiceFeedback(text, onComplete) {
   const isSpeechEnabled = document.getElementById("voiceAudioToggle")?.checked ?? true;
   if (!isSpeechEnabled || !("speechSynthesis" in window)) {
+    isProcessingCommand = false;
+    isSpeakingTts = false;
+    if (onComplete) onComplete();
     return;
   }
 
@@ -464,40 +674,45 @@ function speakVoiceFeedback(text) {
     window.speechSynthesis.cancel();
     isSpeakingTts = true;
 
-    // Temporarily pause speech recognition while speaking to prevent echo
-    if (speechRecognizer && isListening) {
-      try { speechRecognizer.stop(); } catch (e) {}
+    // Immediately abort speech recognition so it captures NO audio while JARVIS speaks
+    if (speechRecognizer) {
+      try { speechRecognizer.abort(); } catch (e) {}
     }
 
     updateVoiceStateUI("speaking", "JARVIS SPEAKING...");
     const spoken = cleanSpeechText(text);
     const utterance = new SpeechSynthesisUtterance(spoken);
-    utterance.rate = 1.05;
+    utterance.rate = 1.0;
     utterance.pitch = 1.0;
 
-    utterance.onend = () => {
+    let hasHandledCompletion = false;
+    const handleCompletion = () => {
+      if (hasHandledCompletion) return;
+      hasHandledCompletion = true;
       isSpeakingTts = false;
+      isProcessingCommand = false;
       updateVoiceStateUI("listening", "🎙️ LISTENING (SPEAK FREELY)");
 
-      // Immediately restart listening hands-free
-      if (isHandsFreeActive && speechRecognizer) {
-        clearTimeout(autoRestartTimer);
-        autoRestartTimer = setTimeout(() => {
-          try { speechRecognizer.start(); } catch (e) {}
-        }, 150);
-      }
+      if (onComplete) onComplete();
+
+      // Generous 600ms echo-settling window before re-activating microphone
+      clearTimeout(autoRestartTimer);
+      autoRestartTimer = setTimeout(() => {
+        if (isHandsFreeActive && !isSpeakingTts && !isProcessingCommand && !window.speechSynthesis.speaking) {
+          try {
+            speechRecognizer.start();
+          } catch (e) {}
+        }
+      }, 600);
     };
 
-    utterance.onerror = () => {
-      isSpeakingTts = false;
-      if (isHandsFreeActive && speechRecognizer) {
-        try { speechRecognizer.start(); } catch (e) {}
-      }
-    };
+    utterance.onend = handleCompletion;
+    utterance.onerror = handleCompletion;
 
     window.speechSynthesis.speak(utterance);
   } catch (e) {
     isSpeakingTts = false;
+    isProcessingCommand = false;
   }
 }
 

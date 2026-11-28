@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
   
-  <link rel="stylesheet" href="/static/styles.css?v=3.0">
+  <link rel="stylesheet" href="/static/styles.css?v=3.5">
   <!-- Tailwind CSS CDN for utility classes -->
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -121,6 +121,31 @@
         <span class="text-xs font-bold text-white uppercase tracking-wider">🔊 Read Notes Aloud</span>
         <span class="text-[10px] text-amber-300">Spoken Notes & Checklist</span>
       </button>
+    </div>
+  </div>
+
+  <!-- Direct Embedded YouTube Music Player (Plays Song Aloud Automatically) -->
+  <div id="jarvisMusicPlayerModal" class="hidden glass-panel p-4 mb-5 border-2 border-cyan-400 bg-black/90 rounded-2xl shadow-[0_0_25px_rgba(0,242,254,0.35)] transition-all">
+    <div class="flex items-center justify-between mb-2">
+      <div class="flex items-center gap-2">
+        <i class="fa-brands fa-youtube text-red-500 text-xl animate-pulse"></i>
+        <div>
+          <h4 id="playerTitle" class="text-xs font-bold text-cyan-300 font-mono tracking-wider">NOW PLAYING: MUSIC TRACK</h4>
+          <p id="playerSubtitle" class="text-[10px] text-emerald-400 font-medium">🎵 Playing audio stream automatically</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="stopSongInJarvis()" class="px-3 py-1 bg-red-950/80 hover:bg-red-900 border border-red-500 text-red-300 rounded-lg text-xs font-bold transition flex items-center gap-1">
+          <i class="fa-solid fa-stop"></i> Stop Music
+        </button>
+        <button onclick="closeMusicPlayer()" class="text-gray-400 hover:text-white p-1" title="Hide Player">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+    </div>
+    <!-- Responsive Video/Audio Container with Autoplay -->
+    <div class="relative w-full aspect-video max-h-72 rounded-xl overflow-hidden bg-black border border-cyan-500/30">
+      <iframe id="youtubeIframePlayer" class="w-full h-full" src="" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
     </div>
   </div>
 
@@ -266,7 +291,7 @@
   </div>
 
   <!-- JavaScript Controller -->
-  <script src="/static/app.js?v=3.0"></script>
+  <script src="/static/app.js?v=3.5"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

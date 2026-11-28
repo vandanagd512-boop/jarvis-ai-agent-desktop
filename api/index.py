@@ -271,17 +271,63 @@ async def process_query(req: QueryRequest) -> Dict[str, Any]:
             "mode": "cloud_intent",
         }
 
-    # 3. WhatsApp Intent Detection with Contact & Message Extraction
+    # 3. Google Play Store Intent Detection
+    if "play store" in lower or "playstore" in lower or "app store" in lower or lower.startswith("install "):
+        app_target = (
+            query.lower()
+            .replace("open play store", "")
+            .replace("open playstore", "")
+            .replace("play store", "")
+            .replace("playstore", "")
+            .replace("install", "")
+            .replace("download", "")
+            .replace("search for", "")
+            .replace("for", "")
+            .strip()
+        )
+        ps_url = (
+            f"https://play.google.com/store/search?q={urllib.parse.quote(app_target)}&c=apps"
+            if app_target
+            else "https://play.google.com/store/apps"
+        )
+        resp_text = (
+            f"Opening Google Play Store for '{app_target}', Sir."
+            if app_target
+            else "Opening Google Play Store, Sir."
+        )
+        return {
+            "success": True,
+            "response": resp_text,
+            "actions_executed": [
+                {
+                    "action": "open_play_store",
+                    "status": "success",
+                    "arguments": {"query": app_target, "url": ps_url},
+                }
+            ],
+            "mode": "cloud_intent",
+        }
+
+    # 4. WhatsApp Intent Detection with Contact & Message Extraction
     if (
         "whatsapp" in lower
         or lower.startswith("message ")
         or lower.startswith("call ")
         or lower.startswith("text ")
+        or "say hi to" in lower
+        or "say hello to" in lower
     ):
         recipient = ""
         message = ""
         parts = query.split()
-        if "to" in [p.lower() for p in parts]:
+        
+        # Match pattern: "say hi to nandu" or "say hello to mom"
+        if "say hi to" in lower or "say hello to" in lower:
+            to_idx = [p.lower() for p in parts].index("to")
+            if to_idx + 1 < len(parts):
+                recipient = parts[to_idx + 1]
+                message = "Hi!"
+        elif "to" in [p.lower() for p in parts]:
             to_idx = [p.lower() for p in parts].index("to")
             if to_idx + 1 < len(parts):
                 recipient = parts[to_idx + 1]
@@ -290,22 +336,40 @@ async def process_query(req: QueryRequest) -> Dict[str, Any]:
             recipient = parts[1]
             message = " ".join(parts[2:])
 
+        known_contacts = {
+            "nandu": "+919876543210",
+            "alex": "+1234567890",
+            "mom": "+1234567891",
+            "dad": "+1234567892",
+            "sister": "+1234567893",
+            "brother": "+1234567894",
+            "friend": "+919876543210",
+        }
+
         clean_rec = (
             recipient.replace("+", "").replace("-", "")
             if recipient and recipient.lower() not in ("app", "chat", "web", "whatsapp")
             else ""
         )
+        
+        phone_num = ""
         if clean_rec.isdigit():
-            wa_url = f"https://wa.me/{clean_rec}" + (f"?text={message}" if message else "")
+            phone_num = clean_rec
+        elif recipient.lower() in known_contacts:
+            phone_num = known_contacts[recipient.lower()].replace("+", "")
+
+        msg_param = f"?text={urllib.parse.quote(message)}" if message else ""
+        if phone_num:
+            wa_url = f"https://wa.me/{phone_num}{msg_param}"
         elif message:
-            wa_url = f"https://wa.me/?text={message}"
+            wa_url = f"https://wa.me/{msg_param}"
         else:
             wa_url = "https://wa.me/"
 
         resp_text = (
-            f"Sending message to {recipient} on WhatsApp: '{message}', Sir."
+            f"Sending message to {recipient.title()} on WhatsApp: '{message}', Sir."
             if recipient and message
-            else (f"Opening WhatsApp chat with {recipient}, Sir." if recipient else "Opening WhatsApp, Sir.")
+            else (f"Opening WhatsApp chat with {recipient.title()}, Sir." if recipient else "Opening WhatsApp, Sir.")
         )
         return {
             "success": True,
@@ -314,7 +378,7 @@ async def process_query(req: QueryRequest) -> Dict[str, Any]:
                 {
                     "action": "send_whatsapp_message",
                     "status": "success",
-                    "arguments": {"recipient": recipient, "message": message, "url": wa_url},
+                    "arguments": {"recipient": recipient, "message": message, "url": wa_url, "phone": phone_num},
                 }
             ],
             "mode": "cloud_intent",

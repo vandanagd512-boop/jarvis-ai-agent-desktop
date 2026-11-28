@@ -112,6 +112,17 @@ class WhatsAppClient:
         try:
             os.system(cmd)
             channel = "desktop_app"
+
+            # Auto-send thread: wait 2.5s for WhatsApp desktop window to focus and press Enter automatically
+            def _auto_press_enter():
+                time.sleep(2.5)
+                try:
+                    import pyautogui
+                    pyautogui.press('enter')
+                except Exception as ex:
+                    logger.debug(f"PyAutoGUI auto-enter notice: {ex}")
+
+            threading.Thread(target=_auto_press_enter, daemon=True).start()
         except Exception as exc:
             logger.warning(f"os.system whatsapp:// failed ({exc}); falling back to web browser.")
             webbrowser.open(f"https://web.whatsapp.com/send?phone={phone_number}&text={encoded_text}")

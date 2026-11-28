@@ -76,6 +76,7 @@ def write_sources():
 
         <service
             android:name=".JarvisAccessibilityService"
+            android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>

@@ -202,10 +202,13 @@ public class MainActivity extends Activity implements RecognitionListener {
                     while (cursor.moveToNext()) {
                         String number = cursor.getString(0);
                         String name = cursor.getString(1);
-                        if (name != null && name.toLowerCase().contains(q)) {
-                            cursor.close();
-                            if (number != null) {
-                                return number.replaceAll("[^0-9+]", "");
+                        if (name != null) {
+                            String nameLower = name.toLowerCase().trim();
+                            if (nameLower.contains(q) || q.contains(nameLower)) {
+                                cursor.close();
+                                if (number != null) {
+                                    return number.replaceAll("[^0-9+]", "");
+                                }
                             }
                         }
                     }
@@ -218,16 +221,20 @@ public class MainActivity extends Activity implements RecognitionListener {
         @android.webkit.JavascriptInterface
         public void openWhatsAppDirect(String phone, String text) {
             try {
-                android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
                 String cleanPhone = phone != null ? phone.replaceAll("[^0-9]", "") : "";
                 String encText = java.net.URLEncoder.encode(text != null ? text : "", "UTF-8");
-                intent.setData(android.net.Uri.parse("https://api.whatsapp.com/send?phone=" + cleanPhone + "&text=" + encText));
+                android.net.Uri uri = android.net.Uri.parse("whatsapp://send?phone=" + cleanPhone + "&text=" + encText);
+                android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, uri);
                 intent.setPackage("com.whatsapp");
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
                 activity.startActivity(intent);
             } catch (Exception e) {
                 try {
-                    android.content.Intent fallback = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-                    fallback.setData(android.net.Uri.parse("https://api.whatsapp.com/send?phone=" + phone.replaceAll("[^0-9]", "") + "&text=" + java.net.URLEncoder.encode(text, "UTF-8")));
+                    String cleanPhone = phone != null ? phone.replaceAll("[^0-9]", "") : "";
+                    String encText = java.net.URLEncoder.encode(text != null ? text : "", "UTF-8");
+                    android.net.Uri uri = android.net.Uri.parse("https://api.whatsapp.com/send?phone=" + cleanPhone + "&text=" + encText);
+                    android.content.Intent fallback = new android.content.Intent(android.content.Intent.ACTION_VIEW, uri);
+                    fallback.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
                     activity.startActivity(fallback);
                 } catch (Exception ex) {}
             }

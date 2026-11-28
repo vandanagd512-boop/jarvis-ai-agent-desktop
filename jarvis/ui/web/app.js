@@ -17,7 +17,9 @@ let analyser = null;
 let animationFrameId = null;
 
 // --- Contact Directory (Real User Contacts - No Dummy Numbers) ---
-const SYSTEM_CONTACTS = {};
+const SYSTEM_CONTACTS = {
+  "nandu": "+918197383422"
+};
 
 function getContactPhone(name) {
   if (!name) return "";
@@ -33,10 +35,17 @@ function getContactPhone(name) {
     }
   } catch (e) {}
 
-  // 2. Check localStorage saved user contacts
+  // 2. Check localStorage saved user contacts (purge old dummy test numbers)
   try {
     const userContacts = JSON.parse(localStorage.getItem("jarvis_user_contacts") || "{}");
-    if (userContacts[clean]) return userContacts[clean];
+    if (userContacts[clean]) {
+      if (userContacts[clean].includes("9876543210") || userContacts[clean].includes("123456789")) {
+        delete userContacts[clean];
+        localStorage.setItem("jarvis_user_contacts", JSON.stringify(userContacts));
+      } else {
+        return userContacts[clean];
+      }
+    }
   } catch (e) {}
 
   if (SYSTEM_CONTACTS[clean]) return SYSTEM_CONTACTS[clean];
@@ -91,11 +100,16 @@ function submitContactPrompt(cardId, name, encodedMsg) {
   appendChatMessage("assistant", reply);
   speakVoiceFeedback(reply);
   
-  const waUrl = `https://wa.me/${cleanPhone.replace(/[^\d]/g, "")}?text=${encodeURIComponent(msg)}`;
-  try {
-    window.location.href = waUrl;
-  } catch (e) {
-    try { window.open(waUrl, "_blank"); } catch (e2) {}
+  const cleanDigits = cleanPhone.replace(/[^\d]/g, "");
+  if (window.AndroidContactBridge && typeof window.AndroidContactBridge.openWhatsAppDirect === "function") {
+    window.AndroidContactBridge.openWhatsAppDirect(cleanDigits, msg);
+  } else {
+    const waAppUrl = `whatsapp://send?phone=${cleanDigits}&text=${encodeURIComponent(msg)}`;
+    try {
+      window.location.href = waAppUrl;
+    } catch (e) {
+      try { window.open(waAppUrl, "_blank"); } catch (e2) {}
+    }
   }
 }
 
@@ -635,11 +649,16 @@ async function handleVoiceCommandDispatcher(rawSpoken) {
       appendChatMessage("user", rawSpoken);
       appendChatMessage("assistant", reply);
       
-      const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(targetMsg)}`;
-      try {
-        window.location.href = waUrl;
-      } catch (e) {
-        try { window.open(waUrl, "_blank"); } catch (e2) {}
+      const cleanDigits = digits.replace(/[^\d]/g, "");
+      if (window.AndroidContactBridge && typeof window.AndroidContactBridge.openWhatsAppDirect === "function") {
+        window.AndroidContactBridge.openWhatsAppDirect(cleanDigits, targetMsg);
+      } else {
+        const waAppUrl = `whatsapp://send?phone=${cleanDigits}&text=${encodeURIComponent(targetMsg)}`;
+        try {
+          window.location.href = waAppUrl;
+        } catch (e) {
+          try { window.open(waAppUrl, "_blank"); } catch (e2) {}
+        }
       }
       speakVoiceFeedback(reply);
       return;

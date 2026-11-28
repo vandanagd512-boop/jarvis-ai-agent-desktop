@@ -412,8 +412,9 @@ async def process_query(req: QueryRequest) -> Dict[str, Any]:
             recipient = parts[1]
             message = " ".join(parts[2:])
 
-        # User verified contacts directory (no dummy numbers)
+        # User verified contacts directory
         known_contacts = {
+            "nandu": "+918197383422",
             "emergency": "112",
         }
 

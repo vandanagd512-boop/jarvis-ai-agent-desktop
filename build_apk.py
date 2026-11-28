@@ -1,0 +1,438 @@
+import os
+import subprocess
+import shutil
+from pathlib import Path
+
+# Paths to tools
+JAVA_HOME = Path(r"C:\Program Files\Android\Android Studio1\jbr")
+JAVAC = JAVA_HOME / "bin" / "javac.exe"
+KEYTOOL = JAVA_HOME / "bin" / "keytool.exe"
+
+# Set JAVA_HOME and update PATH for child processes (d8.bat, apksigner.bat)
+os.environ["JAVA_HOME"] = str(JAVA_HOME)
+os.environ["PATH"] = f"{JAVA_HOME / 'bin'};{os.environ.get('PATH', '')}"
+
+ANDROID_SDK = Path(r"C:\Users\DELL\AppData\Local\Android\Sdk")
+BUILD_TOOLS = ANDROID_SDK / "build-tools" / "34.0.0"
+AAPT2 = BUILD_TOOLS / "aapt2.exe"
+AAPT = BUILD_TOOLS / "aapt.exe"
+D8 = BUILD_TOOLS / "d8.bat"
+ZIPALIGN = BUILD_TOOLS / "zipalign.exe"
+APKSIGNER = BUILD_TOOLS / "apksigner.bat"
+ANDROID_JAR = ANDROID_SDK / "platforms" / "android-34" / "android.jar"
+
+PROJECT_DIR = Path(r"C:\jarvis ai agent desktop\android-project")
+
+def setup_dirs():
+    if PROJECT_DIR.exists():
+        shutil.rmtree(PROJECT_DIR)
+    
+    (PROJECT_DIR / "src" / "com" / "jarvis" / "assistant").mkdir(parents=True, exist_ok=True)
+    (PROJECT_DIR / "res" / "values").mkdir(parents=True, exist_ok=True)
+    (PROJECT_DIR / "res" / "xml").mkdir(parents=True, exist_ok=True)
+    (PROJECT_DIR / "res" / "drawable").mkdir(parents=True, exist_ok=True)
+    (PROJECT_DIR / "bin").mkdir(parents=True, exist_ok=True)
+
+def write_sources():
+    # 1. AndroidManifest.xml
+    manifest_content = """<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.jarvis.assistant"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@android:drawable/sym_def_app_icon"
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".JarvisVoiceService"
+            android:foregroundServiceType="microphone"
+            android:exported="false" />
+
+        <service
+            android:name=".JarvisAccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+    </application>
+</manifest>
+"""
+    with open(PROJECT_DIR / "AndroidManifest.xml", "w", encoding="utf-8") as f:
+        f.write(manifest_content)
+
+    # 2. strings.xml
+    strings_content = """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JARVIS Assistant</string>
+    <string name="accessibility_service_description">JARVIS automated assistant for hands-free WhatsApp messaging and voice control for blind users.</string>
+</resources>
+"""
+    with open(PROJECT_DIR / "res" / "values" / "strings.xml", "w", encoding="utf-8") as f:
+        f.write(strings_content)
+
+    # 3. accessibility_service_config.xml
+    acc_config = """<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/accessibility_service_description"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:notificationTimeout="100"
+    android:accessibilityFlags="flagDefault|flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true" />
+"""
+    with open(PROJECT_DIR / "res" / "xml" / "accessibility_service_config.xml", "w", encoding="utf-8") as f:
+        f.write(acc_config)
+
+    # 4. MainActivity.java
+    main_activity = """package com.jarvis.assistant;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.view.WindowManager;
+
+public class MainActivity extends Activity {
+    private WebView webView;
+
+    public static class JarvisChromeClient extends WebChromeClient {
+        @Override
+        public void onPermissionRequest(PermissionRequest request) {
+            if (request != null) {
+                request.grant(request.getResources());
+            }
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        try {
+            Intent voiceIntent = new Intent(this, JarvisVoiceService.class);
+            startService(voiceIntent);
+        } catch (Exception e) {}
+
+        webView = new WebView(this);
+        setContentView(webView);
+
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(true);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+        webView.setWebChromeClient(new JarvisChromeClient());
+        webView.setWebViewClient(new WebViewClient());
+        webView.loadUrl("https://jarvis-ai-agent-desktop.vercel.app/");
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            moveTaskToBack(true);
+        }
+    }
+}
+"""
+    with open(PROJECT_DIR / "src" / "com" / "jarvis" / "assistant" / "MainActivity.java", "w", encoding="utf-8") as f:
+        f.write(main_activity)
+
+    # 5. JarvisAccessibilityService.java
+    acc_service = """package com.jarvis.assistant;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+public class JarvisAccessibilityService extends AccessibilityService {
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event == null || event.getPackageName() == null) return;
+        String pkg = event.getPackageName().toString();
+
+        if ("com.whatsapp".equals(pkg) || "com.whatsapp.w4b".equals(pkg)) {
+            AccessibilityNodeInfo rootNode = getRootInActiveWindow();
+            if (rootNode != null) {
+                try {
+                    autoClickSendButton(rootNode);
+                } finally {
+                    rootNode.recycle();
+                }
+            }
+        }
+    }
+
+    private boolean autoClickSendButton(AccessibilityNodeInfo node) {
+        if (node == null) return false;
+
+        if (node.getViewIdResourceName() != null && node.getViewIdResourceName().endsWith(":id/send")) {
+            if (node.isClickable() && node.isEnabled()) {
+                node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                return true;
+            }
+        }
+
+        CharSequence desc = node.getContentDescription();
+        if (desc != null) {
+            String descStr = desc.toString().trim().toLowerCase();
+            if (descStr.equals("send") || descStr.contains("send message")) {
+                if (node.isClickable() && node.isEnabled()) {
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    return true;
+                }
+            }
+        }
+
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                if (autoClickSendButton(child)) {
+                    child.recycle();
+                    return true;
+                }
+                child.recycle();
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void onInterrupt() {}
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        AccessibilityServiceInfo info = new AccessibilityServiceInfo();
+        info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
+        info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC;
+        info.packageNames = new String[]{"com.whatsapp", "com.whatsapp.w4b"};
+        info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        info.notificationTimeout = 100;
+        setServiceInfo(info);
+    }
+}
+"""
+    with open(PROJECT_DIR / "src" / "com" / "jarvis" / "assistant" / "JarvisAccessibilityService.java", "w", encoding="utf-8") as f:
+        f.write(acc_service)
+
+    # 6. JarvisVoiceService.java
+    voice_service = """package com.jarvis.assistant;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Intent;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+
+public class JarvisVoiceService extends Service {
+    private PowerManager.WakeLock wakeLock;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null) {
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Jarvis::VoiceServiceWakeLock");
+                wakeLock.acquire();
+            }
+
+            String channelId = "jarvis_voice_channel";
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                    channelId,
+                    "JARVIS Background Assistant",
+                    NotificationManager.IMPORTANCE_LOW
+                );
+                NotificationManager nm = getSystemService(NotificationManager.class);
+                if (nm != null) nm.createNotificationChannel(channel);
+            }
+
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, channelId)
+                : new Notification.Builder(this);
+
+            Notification notification = builder
+                .setContentTitle("JARVIS AI Assistant Active")
+                .setContentText("Hands-free eyes & voice service is running.")
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .build();
+
+            startForeground(1001, notification);
+        } catch (Exception e) {}
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        if (wakeLock != null && wakeLock.isHeld()) {
+            wakeLock.release();
+        }
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+}
+"""
+    with open(PROJECT_DIR / "src" / "com" / "jarvis" / "assistant" / "JarvisVoiceService.java", "w", encoding="utf-8") as f:
+        f.write(voice_service)
+
+def build():
+    setup_dirs()
+    write_sources()
+    print("Project files written successfully.")
+
+    # 1. Compile resources with aapt2
+    compiled_res = PROJECT_DIR / "compiled_res.zip"
+    subprocess.run([
+        str(AAPT2), "compile",
+        "--dir", str(PROJECT_DIR / "res"),
+        "-o", str(compiled_res)
+    ], check=True)
+    print("Resources compiled.")
+
+    # 2. Link resources and generate R.java
+    unaligned_apk = PROJECT_DIR / "unaligned.apk"
+    src_dir = PROJECT_DIR / "src"
+    subprocess.run([
+        str(AAPT2), "link",
+        str(compiled_res),
+        "-I", str(ANDROID_JAR),
+        "--manifest", str(PROJECT_DIR / "AndroidManifest.xml"),
+        "-o", str(unaligned_apk),
+        "--java", str(src_dir)
+    ], check=True)
+    print("Resources linked, R.java generated.")
+
+    # 3. Compile Java sources (Target Java 8 bytecode compatible with d8)
+    java_files = list(src_dir.rglob("*.java"))
+    bin_dir = PROJECT_DIR / "bin"
+    compile_cmd = [
+        str(JAVAC),
+        "-source", "1.8",
+        "-target", "1.8",
+        "-cp", str(ANDROID_JAR),
+        "-d", str(bin_dir)
+    ] + [str(f) for f in java_files]
+    subprocess.run(compile_cmd, check=True)
+    print("Java classes compiled.")
+
+    # 4. Convert classes to DEX using d8
+    class_files = list(bin_dir.rglob("*.class"))
+    dex_cmd = [
+        "cmd.exe", "/c", str(D8),
+        "--release",
+        "--output", str(bin_dir),
+        "--lib", str(ANDROID_JAR)
+    ] + [str(f) for f in class_files]
+    subprocess.run(dex_cmd, check=True)
+    print("DEX generated.")
+
+    # 5. Add classes.dex into unaligned.apk
+    # Use 7z or powershell / zip or aapt
+    subprocess.run([
+        str(AAPT), "add",
+        "-k", str(unaligned_apk),
+        "classes.dex"
+    ], cwd=str(bin_dir), check=True)
+    print("DEX added to APK.")
+
+    # 6. Zipalign APK
+    aligned_apk = PROJECT_DIR / "aligned.apk"
+    if aligned_apk.exists():
+        aligned_apk.unlink()
+    subprocess.run([
+        str(ZIPALIGN), "-v", "-p", "4",
+        str(unaligned_apk),
+        str(aligned_apk)
+    ], check=True)
+    print("APK zipaligned.")
+
+    # 7. Generate debug keystore if not exists
+    keystore = PROJECT_DIR / "debug.keystore"
+    if not keystore.exists():
+        subprocess.run([
+            str(KEYTOOL), "-genkey", "-v",
+            "-keystore", str(keystore),
+            "-alias", "androiddebugkey",
+            "-storepass", "android",
+            "-keypass", "android",
+            "-keyalg", "RSA",
+            "-keysize", "2048",
+            "-validity", "10000",
+            "-dname", "CN=Android Debug,O=Android,C=US"
+        ], check=True)
+        print("Debug keystore generated.")
+
+    # 8. Sign APK
+    final_apk = Path(r"C:\jarvis ai agent desktop\public\jarvis.apk")
+    shutil.copy(aligned_apk, final_apk)
+
+    sign_cmd = [
+        "cmd.exe", "/c", str(APKSIGNER), "sign",
+        "--ks", str(keystore),
+        "--ks-pass", "pass:android",
+        "--key-pass", "pass:android",
+        "--ks-key-alias", "androiddebugkey",
+        str(final_apk)
+    ]
+    subprocess.run(sign_cmd, check=True)
+    print(f"SUCCESS: Signed APK created at {final_apk}")
+
+if __name__ == "__main__":
+    build()

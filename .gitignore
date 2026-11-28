@@ -48,6 +48,7 @@ logs/
 .vscode/
 .idea/
 *.swp
+android-project/
 *.swo
 .DS_Store
 Thumbs.db

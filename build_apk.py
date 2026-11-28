@@ -114,9 +114,10 @@ def write_sources():
     android:description="@string/accessibility_service_description"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:notificationTimeout="100"
-    android:accessibilityFlags="flagDefault|flagReportViewIds|flagRetrieveInteractiveWindows"
-    android:canRetrieveWindowContent="true" />
+    android:notificationTimeout="50"
+    android:accessibilityFlags="flagDefault|flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true" />
 """
     with open(PROJECT_DIR / "res" / "xml" / "accessibility_service_config.xml", "w", encoding="utf-8") as f:
         f.write(acc_config)
@@ -420,28 +421,36 @@ public class JarvisAccessibilityService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null || event.getPackageName() == null) return;
-        String pkg = event.getPackageName().toString();
+        if (event == null) return;
 
-        if ("com.whatsapp".equals(pkg) || "com.whatsapp.w4b".equals(pkg)) {
-            AccessibilityNodeInfo rootNode = getRootInActiveWindow();
-            if (rootNode != null) {
-                try {
-                    autoClickSendButton(rootNode);
-                } finally {
-                    rootNode.recycle();
-                }
+        AccessibilityNodeInfo rootNode = getRootInActiveWindow();
+        if (rootNode != null) {
+            try {
+                autoHandleWindow(rootNode);
+            } finally {
+                rootNode.recycle();
             }
         }
     }
 
-    private boolean autoClickSendButton(AccessibilityNodeInfo node) {
+    private boolean autoHandleWindow(AccessibilityNodeInfo node) {
         if (node == null) return false;
 
-        if (node.getViewIdResourceName() != null && node.getViewIdResourceName().endsWith(":id/send")) {
-            if (node.isClickable() && node.isEnabled()) {
-                node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                return true;
+        // 1. Auto-click Chrome "Continue" and WhatsApp web "Open app" buttons
+        CharSequence text = node.getText();
+        if (text != null) {
+            String textStr = text.toString().trim().toLowerCase();
+            if (textStr.equals("continue") || textStr.equals("open app") || textStr.contains("continue to whatsapp")) {
+                if (performClick(node)) return true;
+            }
+        }
+
+        // 2. Auto-click WhatsApp Send Button by View ID or Content Description
+        String resId = node.getViewIdResourceName();
+        if (resId != null) {
+            String lowerId = resId.toLowerCase();
+            if (lowerId.endsWith(":id/send") || lowerId.endsWith(":id/send_container") || lowerId.endsWith(":id/send_btn")) {
+                if (performClick(node)) return true;
             }
         }
 
@@ -449,22 +458,31 @@ public class JarvisAccessibilityService extends AccessibilityService {
         if (desc != null) {
             String descStr = desc.toString().trim().toLowerCase();
             if (descStr.equals("send") || descStr.contains("send message")) {
-                if (node.isClickable() && node.isEnabled()) {
-                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                    return true;
-                }
+                if (performClick(node)) return true;
             }
         }
 
+        // Recursively inspect children
         for (int i = 0; i < node.getChildCount(); i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
-                if (autoClickSendButton(child)) {
+                if (autoHandleWindow(child)) {
                     child.recycle();
                     return true;
                 }
                 child.recycle();
             }
+        }
+        return false;
+    }
+
+    private boolean performClick(AccessibilityNodeInfo node) {
+        AccessibilityNodeInfo curr = node;
+        while (curr != null) {
+            if (curr.isClickable() && curr.isEnabled()) {
+                return curr.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            }
+            curr = curr.getParent();
         }
         return false;
     }
@@ -478,9 +496,10 @@ public class JarvisAccessibilityService extends AccessibilityService {
         AccessibilityServiceInfo info = new AccessibilityServiceInfo();
         info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
         info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC;
-        info.packageNames = new String[]{"com.whatsapp", "com.whatsapp.w4b"};
-        info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
-        info.notificationTimeout = 100;
+        info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS | 
+                     AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS | 
+                     AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+        info.notificationTimeout = 50;
         setServiceInfo(info);
     }
 }

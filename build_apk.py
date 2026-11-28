@@ -149,6 +149,32 @@ public class MainActivity extends Activity implements RecognitionListener {
     private boolean isListening = false;
     private Handler handler = new Handler(Looper.getMainLooper());
 
+    public static class VoiceDialogLauncher implements Runnable {
+        private MainActivity activity;
+        public VoiceDialogLauncher(MainActivity a) {
+            this.activity = a;
+        }
+        @Override
+        public void run() {
+            if (activity != null) {
+                activity.launchVoiceDialog();
+            }
+        }
+    }
+
+    public static class NativeListenerRunner implements Runnable {
+        private MainActivity activity;
+        public NativeListenerRunner(MainActivity a) {
+            this.activity = a;
+        }
+        @Override
+        public void run() {
+            if (activity != null) {
+                activity.executeStartListening();
+            }
+        }
+    }
+
     public static class RestartListener implements Runnable {
         private MainActivity activity;
         public RestartListener(MainActivity a) {
@@ -247,6 +273,13 @@ public class MainActivity extends Activity implements RecognitionListener {
         }
 
         @android.webkit.JavascriptInterface
+        public void startVoicePrompt() {
+            if (activity != null) {
+                activity.runOnUiThread(new VoiceDialogLauncher(activity));
+            }
+        }
+
+        @android.webkit.JavascriptInterface
         public boolean isNative() {
             return true;
         }
@@ -315,12 +348,52 @@ public class MainActivity extends Activity implements RecognitionListener {
         } catch (Exception e) {}
     }
 
-    public void startNativeListening() {
+    public void launchVoiceDialog() {
         try {
-            if (speechRecognizer != null && speechIntent != null && !isListening) {
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "JARVIS is Listening: Speak freely...");
+            startActivityForResult(intent, 202);
+        } catch (Exception e) {
+            startNativeListening();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 202 && resultCode == RESULT_OK && data != null) {
+            ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (matches != null && !matches.isEmpty()) {
+                final String text = matches.get(0).replace("'", "\\'");
+                if (webView != null) {
+                    webView.post(new JSDispatcher(webView, "if(typeof handleVoiceCommandDispatcher==='function'){handleVoiceCommandDispatcher('" + text + "');}"));
+                }
+            }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 101) {
+            initSpeech();
+        }
+    }
+
+    public void executeStartListening() {
+        try {
+            if (speechRecognizer != null && speechIntent != null) {
+                try { speechRecognizer.cancel(); } catch (Exception e) {}
                 speechRecognizer.startListening(speechIntent);
+                isListening = true;
             }
         } catch (Exception e) {}
+    }
+
+    public void startNativeListening() {
+        runOnUiThread(new NativeListenerRunner(this));
     }
 
     public void stopNativeListening() {
@@ -350,12 +423,18 @@ public class MainActivity extends Activity implements RecognitionListener {
     @Override
     public void onEndOfSpeech() {
         isListening = false;
+        try {
+            if (speechRecognizer != null) speechRecognizer.stopListening();
+        } catch (Exception e) {}
     }
 
     @Override
     public void onError(int error) {
         isListening = false;
-        scheduleRestart(1000);
+        try {
+            if (speechRecognizer != null) speechRecognizer.cancel();
+        } catch (Exception e) {}
+        scheduleRestart(1200);
     }
 
     @Override

@@ -1346,7 +1346,11 @@ function toggleHandsFreeMode() {
 
 function toggleVoiceListening() {
   if (window.AndroidContactBridge && typeof window.AndroidContactBridge.isNative === "function") {
-    try { window.AndroidContactBridge.triggerListening(); } catch (e) {}
+    if (typeof window.AndroidContactBridge.startVoicePrompt === "function") {
+      try { window.AndroidContactBridge.startVoicePrompt(); } catch (e) {}
+    } else {
+      try { window.AndroidContactBridge.triggerListening(); } catch (e) {}
+    }
     updateVoiceStateUI("listening", "🎙️ NATIVE LISTENING (SPEAK FREELY)");
     return;
   }

@@ -565,9 +565,12 @@ function parseWhatsAppCommand(text) {
 
   const cleanPhone = phone ? phone.replace(/[^\d]/g, "") : "";
   let waUrl = "https://wa.me/";
+  let waAppUrl = "";
   if (cleanPhone) {
+    waAppUrl = `whatsapp://send?phone=${cleanPhone}&text=${encodeURIComponent(message || "")}`;
     waUrl = `https://wa.me/${cleanPhone}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
   } else if (message) {
+    waAppUrl = `whatsapp://send?text=${encodeURIComponent(message)}`;
     waUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
   }
 
@@ -580,7 +583,7 @@ function parseWhatsAppCommand(text) {
     reply = `Opening WhatsApp with message ready, Sir.`;
   }
 
-  return { recipient, message, url: waUrl, reply, missingPhone };
+  return { recipient, message, phone: cleanPhone, url: waUrl, appUrl: waAppUrl, reply, missingPhone };
 }
 
 // --- Voice Command Dispatcher (Handles Natural Hands-Free Spoken Intent) ---
@@ -694,10 +697,20 @@ async function handleVoiceCommandDispatcher(rawSpoken) {
       return;
     }
 
-    try {
-      window.location.href = waIntent.url;
-    } catch (e) {
-      try { window.open(waIntent.url, "_blank"); } catch (e2) {}
+    // 1. If running inside native JARVIS APK, launch WhatsApp through native intent
+    if (window.AndroidContactBridge && typeof window.AndroidContactBridge.openWhatsAppDirect === "function") {
+      window.AndroidContactBridge.openWhatsAppDirect(waIntent.phone, waIntent.message);
+    } else {
+      // 2. In browser: use whatsapp:// to directly launch WhatsApp app and bypass "Continue to Chat"
+      try {
+        if (waIntent.appUrl) {
+          window.location.href = waIntent.appUrl;
+        } else {
+          window.location.href = waIntent.url;
+        }
+      } catch (e) {
+        try { window.open(waIntent.url, "_blank"); } catch (e2) {}
+      }
     }
     appendChatMessage("assistant", waIntent.reply);
     speakVoiceFeedback(waIntent.reply);

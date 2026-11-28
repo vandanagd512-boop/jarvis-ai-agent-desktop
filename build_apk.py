@@ -33,6 +33,11 @@ def setup_dirs():
     (PROJECT_DIR / "res" / "drawable").mkdir(parents=True, exist_ok=True)
     (PROJECT_DIR / "bin").mkdir(parents=True, exist_ok=True)
 
+    # Copy real app icon to res/drawable/app_icon.png
+    src_icon = Path(r"C:\jarvis ai agent desktop\public\icon-192.png")
+    if src_icon.exists():
+        shutil.copy(src_icon, PROJECT_DIR / "res" / "drawable" / "app_icon.png")
+
 def write_sources():
     # 1. AndroidManifest.xml
     manifest_content = """<?xml version="1.0" encoding="utf-8"?>
@@ -55,7 +60,7 @@ def write_sources():
 
     <application
         android:label="@string/app_name"
-        android:icon="@android:drawable/sym_def_app_icon"
+        android:icon="@drawable/app_icon"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
         android:usesCleartextTraffic="true">
 
@@ -139,29 +144,54 @@ public class MainActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
-        public String getContactNumber(String name) {
-            if (name == null || name.trim().isEmpty()) return "";
+        public String getContactNumber(String queryName) {
+            if (queryName == null || queryName.trim().isEmpty()) return "";
+            String q = queryName.trim().toLowerCase();
             try {
                 android.content.ContentResolver cr = activity.getContentResolver();
                 android.database.Cursor cursor = cr.query(
                     android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER},
-                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
-                    new String[]{"%" + name.trim() + "%"},
+                    new String[]{
+                        android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                        android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+                    },
+                    null,
+                    null,
                     null
                 );
                 if (cursor != null) {
-                    if (cursor.moveToFirst()) {
+                    while (cursor.moveToNext()) {
                         String number = cursor.getString(0);
-                        cursor.close();
-                        if (number != null) {
-                            return number.replaceAll("[^0-9+]", "");
+                        String name = cursor.getString(1);
+                        if (name != null && name.toLowerCase().contains(q)) {
+                            cursor.close();
+                            if (number != null) {
+                                return number.replaceAll("[^0-9+]", "");
+                            }
                         }
                     }
                     cursor.close();
                 }
             } catch (Exception e) {}
             return "";
+        }
+
+        @android.webkit.JavascriptInterface
+        public void openWhatsAppDirect(String phone, String text) {
+            try {
+                android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                String cleanPhone = phone != null ? phone.replaceAll("[^0-9]", "") : "";
+                String encText = java.net.URLEncoder.encode(text != null ? text : "", "UTF-8");
+                intent.setData(android.net.Uri.parse("https://api.whatsapp.com/send?phone=" + cleanPhone + "&text=" + encText));
+                intent.setPackage("com.whatsapp");
+                activity.startActivity(intent);
+            } catch (Exception e) {
+                try {
+                    android.content.Intent fallback = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                    fallback.setData(android.net.Uri.parse("https://api.whatsapp.com/send?phone=" + phone.replaceAll("[^0-9]", "") + "&text=" + java.net.URLEncoder.encode(text, "UTF-8")));
+                    activity.startActivity(fallback);
+                } catch (Exception ex) {}
+            }
         }
     }
 

@@ -43,8 +43,8 @@ def write_sources():
     manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.jarvis.assistant"
-    android:versionCode="6"
-    android:versionName="6.0">
+    android:versionCode="7"
+    android:versionName="7.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -344,26 +344,24 @@ public class MainActivity extends Activity implements RecognitionListener {
                 speechIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
                 speechIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 speechIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-                startNativeListening();
             }
         } catch (Exception e) {}
     }
 
     public void executeStartListening() {
         try {
-            if (speechRecognizer == null) {
-                initSpeech();
-            }
-            if (speechRecognizer != null && speechIntent != null) {
+            handler.removeCallbacksAndMessages(null);
+            if (speechRecognizer != null) {
                 try { speechRecognizer.cancel(); } catch (Exception e) {}
+                try { speechRecognizer.destroy(); } catch (Exception e) {}
+                speechRecognizer = null;
+            }
+            initSpeech();
+            if (speechRecognizer != null && speechIntent != null) {
                 speechRecognizer.startListening(speechIntent);
                 isListening = true;
                 if (webView != null) {
-                    webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('listening','🎙️ MIC READY: SPEAK NOW');}if(typeof updateMicButton==='function'){updateMicButton(true);}if(typeof startAudioVisualizer==='function'){startAudioVisualizer();}"));
-                }
-            } else {
-                if (webView != null) {
-                    webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('error','⚠️ SPEECH SERVICE NOT FOUND ON PHONE');}"));
+                    webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('listening','🎙️ MIC ACTIVE: LISTENING TO YOU NOW');}if(typeof updateMicButton==='function'){updateMicButton(true);}if(typeof startAudioVisualizer==='function'){startAudioVisualizer();}"));
                 }
             }
         } catch (Exception e) {}
@@ -383,6 +381,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     }
 
     public void scheduleRestart(long delayMs) {
+        handler.removeCallbacksAndMessages(null);
         handler.postDelayed(new RestartListener(this), delayMs);
     }
 
@@ -409,12 +408,22 @@ public class MainActivity extends Activity implements RecognitionListener {
     public void onError(int error) {
         isListening = false;
         try {
-            if (speechRecognizer != null) speechRecognizer.cancel();
+            if (speechRecognizer != null) {
+                speechRecognizer.cancel();
+                speechRecognizer.destroy();
+                speechRecognizer = null;
+            }
         } catch (Exception e) {}
-        if (webView != null) {
-            webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('error','⚠️ ANDROID SPEECH CODE: " + error + " (TAP CIRCLE TO RETRY)');}"));
+
+        // For silence timeouts (errors 6 & 7) or busy (8), cleanly reset UI
+        if (error == 6 || error == 7 || error == 8) {
+            if (webView != null) {
+                webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('standby','🎙️ TAP CIRCLE TO SPEAK');}if(typeof updateMicButton==='function'){updateMicButton(false);}if(typeof stopAudioVisualizer==='function'){stopAudioVisualizer();}"));
+            }
+            return;
         }
-        scheduleRestart(800);
+
+        scheduleRestart(1200);
     }
 
     @Override
@@ -429,7 +438,12 @@ public class MainActivity extends Activity implements RecognitionListener {
                 }
             }
         }
-        scheduleRestart(800);
+        try {
+            if (speechRecognizer != null) {
+                speechRecognizer.destroy();
+                speechRecognizer = null;
+            }
+        } catch (Exception e) {}
     }
 
     @Override

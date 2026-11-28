@@ -43,8 +43,8 @@ def write_sources():
     manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.jarvis.assistant"
-    android:versionCode="3"
-    android:versionName="3.0">
+    android:versionCode="4"
+    android:versionName="4.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -276,7 +276,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         @android.webkit.JavascriptInterface
         public void startVoicePrompt() {
             if (activity != null) {
-                activity.runOnUiThread(new VoiceDialogLauncher(activity));
+                activity.runOnUiThread(new NativeListenerRunner(activity));
             }
         }
 

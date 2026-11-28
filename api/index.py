@@ -597,17 +597,13 @@ def handle_post_notes(req: NoteCreateRequest):
 
 @app.get("/api/youtube-play")
 @app.get("/youtube-play")
-@app.get("/api/yt-search")
-def handle_youtube_play(q: str = ""):
-    vid = lookup_youtube_video(q) if q else None
-    watch_url = f"https://www.youtube.com/watch?v={vid}" if vid else f"https://www.youtube.com/results?search_query={urllib.parse.quote(q)}"
-    embed_url = f"https://www.youtube.com/embed/{vid}?autoplay=1&enablejsapi=1" if vid else ""
+@app.get("/debug-headers")
+def handle_debug_headers(request: Request):
     return {
-        "success": True,
-        "query": q,
-        "videoId": vid,
-        "watchUrl": watch_url,
-        "embedUrl": embed_url,
+        "url": str(request.url),
+        "path": request.url.path,
+        "query_params": dict(request.query_params),
+        "headers": dict(request.headers),
     }
 
 
@@ -666,6 +662,21 @@ async def universal_dispatcher(request: Request, path_name: str = ""):
             return create_note(NoteCreateRequest(**data))
         return get_notes()
 
+    # Handle query param for youtube or search
+    q_param = request.query_params.get("q", "")
+    if q_param or "yt" in check_str or "youtube" in check_str or "play" in check_str:
+        if q_param:
+            vid = lookup_youtube_video(q_param)
+            watch_url = f"https://www.youtube.com/watch?v={vid}" if vid else f"https://www.youtube.com/results?search_query={urllib.parse.quote(q_param)}"
+            embed_url = f"https://www.youtube.com/embed/{vid}?autoplay=1&enablejsapi=1" if vid else ""
+            return {
+                "success": True,
+                "query": q_param,
+                "videoId": vid,
+                "watchUrl": watch_url,
+                "embedUrl": embed_url,
+            }
+
     # POST payload inspection
     if request.method == "POST":
         try:
@@ -676,8 +687,8 @@ async def universal_dispatcher(request: Request, path_name: str = ""):
                 return await analyze_vision(VisionRequest(**body))
             if "title" in body and "content" in body:
                 return create_note(NoteCreateRequest(**body))
-        except Exception:
-            pass
+        except Exception as e:
+            return {"error": str(e), "type": str(type(e))}
 
     return {
         "status": "online",

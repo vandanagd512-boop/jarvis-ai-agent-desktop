@@ -127,19 +127,58 @@ def write_sources():
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.view.WindowManager;
+import java.util.ArrayList;
+import java.util.Locale;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements RecognitionListener {
     private WebView webView;
+    private SpeechRecognizer speechRecognizer;
+    private Intent speechIntent;
+    private boolean isListening = false;
+    private Handler handler = new Handler(Looper.getMainLooper());
+
+    public static class RestartListener implements Runnable {
+        private MainActivity activity;
+        public RestartListener(MainActivity a) {
+            this.activity = a;
+        }
+        @Override
+        public void run() {
+            if (activity != null) {
+                activity.startNativeListening();
+            }
+        }
+    }
+
+    public static class JSDispatcher implements Runnable {
+        private WebView wv;
+        private String js;
+        public JSDispatcher(WebView w, String code) {
+            this.wv = w;
+            this.js = code;
+        }
+        @Override
+        public void run() {
+            if (wv != null && js != null) {
+                wv.evaluateJavascript(js, null);
+            }
+        }
+    }
 
     public static class ContactBridge {
-        private Activity activity;
-        public ContactBridge(Activity act) {
+        private MainActivity activity;
+        public ContactBridge(MainActivity act) {
             this.activity = act;
         }
 
@@ -193,6 +232,16 @@ public class MainActivity extends Activity {
                 } catch (Exception ex) {}
             }
         }
+
+        @android.webkit.JavascriptInterface
+        public void triggerListening() {
+            activity.runOnUiThread(new RestartListener(activity));
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean isNative() {
+            return true;
+        }
     }
 
     public static class JarvisChromeClient extends WebChromeClient {
@@ -233,14 +282,103 @@ public class MainActivity extends Activity {
 
         try {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                    checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.RECORD_AUDIO}, 101);
                 }
             }
         } catch (Exception e) {}
 
+        initSpeech();
         webView.loadUrl("https://jarvis-ai-agent-desktop.vercel.app/");
     }
+
+    private void initSpeech() {
+        try {
+            if (SpeechRecognizer.isRecognitionAvailable(this)) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                speechRecognizer.setRecognitionListener(this);
+                speechIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                speechIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                speechIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+                speechIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                startNativeListening();
+            }
+        } catch (Exception e) {}
+    }
+
+    public void startNativeListening() {
+        try {
+            if (speechRecognizer != null && speechIntent != null && !isListening) {
+                speechRecognizer.startListening(speechIntent);
+            }
+        } catch (Exception e) {}
+    }
+
+    public void stopNativeListening() {
+        try {
+            if (speechRecognizer != null) {
+                speechRecognizer.stopListening();
+                isListening = false;
+            }
+        } catch (Exception e) {}
+    }
+
+    public void scheduleRestart(long delayMs) {
+        handler.postDelayed(new RestartListener(this), delayMs);
+    }
+
+    @Override
+    public void onReadyForSpeech(Bundle params) {
+        isListening = true;
+        if (webView != null) {
+            webView.post(new JSDispatcher(webView, "if(typeof updateVoiceStateUI==='function'){updateVoiceStateUI('listening','🎙️ NATIVE LISTENING (SPEAK FREELY)');}"));
+        }
+    }
+
+    @Override public void onBeginningOfSpeech() {}
+    @Override public void onRmsChanged(float rmsdB) {}
+    @Override public void onBufferReceived(byte[] buffer) {}
+    @Override
+    public void onEndOfSpeech() {
+        isListening = false;
+    }
+
+    @Override
+    public void onError(int error) {
+        isListening = false;
+        scheduleRestart(1000);
+    }
+
+    @Override
+    public void onResults(Bundle results) {
+        isListening = false;
+        if (results != null) {
+            ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (matches != null && !matches.isEmpty()) {
+                final String text = matches.get(0).replace("'", "\\'");
+                if (webView != null) {
+                    webView.post(new JSDispatcher(webView, "if(typeof handleVoiceCommandDispatcher==='function'){handleVoiceCommandDispatcher('" + text + "');}"));
+                }
+            }
+        }
+        scheduleRestart(600);
+    }
+
+    @Override
+    public void onPartialResults(Bundle partialResults) {
+        if (partialResults != null) {
+            ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (matches != null && !matches.isEmpty()) {
+                final String text = matches.get(0).replace("'", "\\'");
+                if (webView != null) {
+                    webView.post(new JSDispatcher(webView, "const t=document.getElementById('liveTranscript');if(t)t.innerText=" + "\\\"" + text + "\\\";"));
+                }
+            }
+        }
+    }
+
+    @Override public void onEvent(int eventType, Bundle params) {}
 
     @Override
     public void onBackPressed() {
@@ -248,6 +386,14 @@ public class MainActivity extends Activity {
             webView.goBack();
         } else {
             moveTaskToBack(true);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (speechRecognizer != null) {
+            try { speechRecognizer.destroy(); } catch (Exception e) {}
         }
     }
 }

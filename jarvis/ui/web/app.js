@@ -350,6 +350,15 @@ function initWebSocket() {
 
 // --- Hands-Free Web Speech Recognition Engine ---
 function initWebSpeech() {
+  // If running inside Android APK with Native SpeechRecognizer Bridge
+  if (window.AndroidContactBridge && typeof window.AndroidContactBridge.isNative === "function") {
+    updateVoiceStateUI("listening", "🎙️ NATIVE LISTENING (SPEAK FREELY)");
+    updateMicButton(true);
+    startAudioVisualizer();
+    try { window.AndroidContactBridge.triggerListening(); } catch (e) {}
+    return;
+  }
+
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
     console.warn("Web Speech API not available in this browser.");
@@ -1292,6 +1301,11 @@ function toggleHandsFreeMode() {
 }
 
 function toggleVoiceListening() {
+  if (window.AndroidContactBridge && typeof window.AndroidContactBridge.isNative === "function") {
+    try { window.AndroidContactBridge.triggerListening(); } catch (e) {}
+    updateVoiceStateUI("listening", "🎙️ NATIVE LISTENING (SPEAK FREELY)");
+    return;
+  }
   if (isListening) {
     isHandsFreeActive = false;
     try { speechRecognizer.stop(); } catch (e) {}

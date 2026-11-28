@@ -51,6 +51,7 @@ def write_sources():
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <application
         android:label="@string/app_name"
@@ -130,6 +131,39 @@ import android.view.WindowManager;
 public class MainActivity extends Activity {
     private WebView webView;
 
+    public static class ContactBridge {
+        private Activity activity;
+        public ContactBridge(Activity act) {
+            this.activity = act;
+        }
+
+        @android.webkit.JavascriptInterface
+        public String getContactNumber(String name) {
+            if (name == null || name.trim().isEmpty()) return "";
+            try {
+                android.content.ContentResolver cr = activity.getContentResolver();
+                android.database.Cursor cursor = cr.query(
+                    android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER},
+                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
+                    new String[]{"%" + name.trim() + "%"},
+                    null
+                );
+                if (cursor != null) {
+                    if (cursor.moveToFirst()) {
+                        String number = cursor.getString(0);
+                        cursor.close();
+                        if (number != null) {
+                            return number.replaceAll("[^0-9+]", "");
+                        }
+                    }
+                    cursor.close();
+                }
+            } catch (Exception e) {}
+            return "";
+        }
+    }
+
     public static class JarvisChromeClient extends WebChromeClient {
         @Override
         public void onPermissionRequest(PermissionRequest request) {
@@ -164,6 +198,16 @@ public class MainActivity extends Activity {
 
         webView.setWebChromeClient(new JarvisChromeClient());
         webView.setWebViewClient(new WebViewClient());
+        webView.addJavascriptInterface(new ContactBridge(this), "AndroidContactBridge");
+
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.RECORD_AUDIO}, 101);
+                }
+            }
+        } catch (Exception e) {}
+
         webView.loadUrl("https://jarvis-ai-agent-desktop.vercel.app/");
     }
 

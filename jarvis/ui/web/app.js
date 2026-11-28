@@ -16,26 +16,29 @@ let audioContext = null;
 let analyser = null;
 let animationFrameId = null;
 
-// --- Built-in Contact Directory (Spoken Names to International Numbers) ---
-const SYSTEM_CONTACTS = {
-  "nandu": "+919876543210",
-  "alex": "+1234567890",
-  "mom": "+1234567891",
-  "mother": "+1234567891",
-  "dad": "+1234567892",
-  "father": "+1234567892",
-  "sister": "+1234567893",
-  "brother": "+1234567894",
-  "friend": "+919876543210"
-};
+// --- Contact Directory (Real User Contacts - No Dummy Numbers) ---
+const SYSTEM_CONTACTS = {};
 
 function getContactPhone(name) {
   if (!name) return "";
   const clean = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  // 1. Check Android Native Contacts Bridge if running inside JARVIS APK
+  try {
+    if (window.AndroidContactBridge && typeof window.AndroidContactBridge.getContactNumber === "function") {
+      const bridgePhone = window.AndroidContactBridge.getContactNumber(clean);
+      if (bridgePhone && bridgePhone.length >= 7) {
+        return bridgePhone;
+      }
+    }
+  } catch (e) {}
+
+  // 2. Check localStorage saved user contacts
   try {
     const userContacts = JSON.parse(localStorage.getItem("jarvis_user_contacts") || "{}");
     if (userContacts[clean]) return userContacts[clean];
   } catch (e) {}
+
   if (SYSTEM_CONTACTS[clean]) return SYSTEM_CONTACTS[clean];
   return "";
 }
@@ -49,6 +52,51 @@ function saveUserContact(name, phone) {
     userContacts[clean] = cleanPhone;
     localStorage.setItem("jarvis_user_contacts", JSON.stringify(userContacts));
   } catch (e) {}
+}
+
+function renderSaveContactCard(name, pendingMessage) {
+  const container = document.getElementById("chatMessages");
+  if (!container) return;
+  const cardId = "contactPrompt_" + Date.now();
+  const html = `
+    <div id="${cardId}" class="my-3 p-3 bg-emerald-950/80 border-2 border-emerald-400 rounded-xl shadow-[0_0_15px_rgba(16,185,129,0.3)] text-left">
+      <div class="text-xs font-bold text-emerald-300 flex items-center gap-1.5 mb-1">
+        <i class="fa-solid fa-address-book"></i> Enter Real Phone Number for ${name.toUpperCase()}
+      </div>
+      <p class="text-[11px] text-gray-300 mb-2">Speak the number out loud, or enter it below:</p>
+      <div class="flex gap-2">
+        <input id="input_${cardId}" type="tel" placeholder="e.g. 9845012345" class="flex-1 bg-black/70 border border-emerald-500/50 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-400 font-mono" />
+        <button onclick="submitContactPrompt('${cardId}', '${name}', '${encodeURIComponent(pendingMessage)}')" class="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black rounded-lg transition whitespace-nowrap">
+          Save & Send
+        </button>
+      </div>
+    </div>
+  `;
+  container.insertAdjacentHTML("beforeend", html);
+  container.scrollTop = container.scrollHeight;
+}
+
+function submitContactPrompt(cardId, name, encodedMsg) {
+  const input = document.getElementById(`input_${cardId}`);
+  const phone = input ? input.value.trim() : "";
+  if (!phone) return;
+  const cleanPhone = phone.startsWith("+") ? phone : ("+" + phone.replace(/[^\d]/g, ""));
+  saveUserContact(name, cleanPhone);
+  const card = document.getElementById(cardId);
+  if (card) card.remove();
+  awaitingContactFor = null;
+
+  const msg = decodeURIComponent(encodedMsg);
+  const reply = `Saved ${name.toUpperCase()} with number ${cleanPhone}. Opening WhatsApp chat now, Sir.`;
+  appendChatMessage("assistant", reply);
+  speakVoiceFeedback(reply);
+  
+  const waUrl = `https://wa.me/${cleanPhone.replace(/[^\d]/g, "")}?text=${encodeURIComponent(msg)}`;
+  try {
+    window.location.href = waUrl;
+  } catch (e) {
+    try { window.open(waUrl, "_blank"); } catch (e2) {}
+  }
 }
 
 // --- Direct YouTube Music Player Controller ---
@@ -576,7 +624,11 @@ async function handleVoiceCommandDispatcher(rawSpoken) {
       appendChatMessage("assistant", reply);
       
       const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(targetMsg)}`;
-      try { window.open(waUrl, "_blank"); } catch (e) {}
+      try {
+        window.location.href = waUrl;
+      } catch (e) {
+        try { window.open(waUrl, "_blank"); } catch (e2) {}
+      }
       speakVoiceFeedback(reply);
       return;
     }
@@ -633,15 +685,20 @@ async function handleVoiceCommandDispatcher(rawSpoken) {
   if (waIntent) {
     appendChatMessage("user", rawSpoken);
     if (waIntent.missingPhone) {
-      // Prompt user by voice for missing phone number
+      // Prompt user by voice and on-screen card for missing phone number
       const askMsg = `I do not have a phone number for ${waIntent.recipient}, Sir. Please speak ${waIntent.recipient}'s phone number.`;
       awaitingContactFor = { name: waIntent.recipient, pendingMessage: waIntent.message || "Hi!" };
       appendChatMessage("assistant", askMsg);
       speakVoiceFeedback(askMsg);
+      renderSaveContactCard(waIntent.recipient, waIntent.message || "Hi!");
       return;
     }
 
-    try { window.open(waIntent.url, "_blank"); } catch (e) {}
+    try {
+      window.location.href = waIntent.url;
+    } catch (e) {
+      try { window.open(waIntent.url, "_blank"); } catch (e2) {}
+    }
     appendChatMessage("assistant", waIntent.reply);
     speakVoiceFeedback(waIntent.reply);
     return;

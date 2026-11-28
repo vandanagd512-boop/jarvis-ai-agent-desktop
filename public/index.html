@@ -176,6 +176,16 @@
     <div class="relative w-full aspect-video max-h-72 rounded-xl overflow-hidden bg-black border border-cyan-500/30">
       <iframe id="youtubeIframePlayer" class="w-full h-full" src="" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
     </div>
+
+    <!-- Quick Play in Native Apps (YouTube / Spotify) -->
+    <div id="playerAppButtons" class="mt-2.5 flex items-center justify-between gap-2">
+      <a id="playerWatchLink" href="https://www.youtube.com" target="_blank" class="flex-1 px-3 py-2 bg-red-600/90 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(239,68,68,0.4)]">
+        <i class="fa-brands fa-youtube text-sm"></i> Play in YouTube App
+      </a>
+      <a id="playerSpotifyLink" href="https://open.spotify.com" target="_blank" class="flex-1 px-3 py-2 bg-emerald-600/90 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(16,185,129,0.4)]">
+        <i class="fa-brands fa-spotify text-sm"></i> Play on Spotify
+      </a>
+    </div>
   </div>
 
   <!-- Operational Workspace: 3 Clean Accessible Tabs -->
@@ -320,7 +330,7 @@
   </div>
 
   <!-- JavaScript Controller -->
-  <script src="/static/app.js?v=3.6"></script>
+  <script src="/static/app.js?v=3.7"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

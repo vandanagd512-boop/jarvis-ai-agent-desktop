@@ -52,20 +52,37 @@ function saveUserContact(name, phone) {
 }
 
 // --- Direct YouTube Music Player Controller ---
-function playSongInJarvis(songQuery) {
+async function playSongInJarvis(songQuery) {
   const modal = document.getElementById("jarvisMusicPlayerModal");
   const iframe = document.getElementById("youtubeIframePlayer");
   const title = document.getElementById("playerTitle");
+  const watchLink = document.getElementById("playerWatchLink");
+  const spotifyLink = document.getElementById("playerSpotifyLink");
   
   if (modal) modal.classList.remove("hidden");
   if (title) title.innerText = `NOW PLAYING: ${songQuery.toUpperCase()}`;
-  if (iframe) {
-    iframe.src = `https://www.youtube.com/embed?listType=search&list=${encodeURIComponent(songQuery)}&autoplay=1&enablejsapi=1`;
+
+  if (spotifyLink) {
+    spotifyLink.href = `https://open.spotify.com/search/${encodeURIComponent(songQuery)}`;
   }
 
-  const reply = `Playing ${songQuery} on YouTube now, Sir.`;
+  const reply = `Playing ${songQuery} now, Sir.`;
   appendChatMessage("assistant", reply);
   speakVoiceFeedback(reply);
+
+  try {
+    const res = await fetch(`/api/youtube-play?q=${encodeURIComponent(songQuery)}`);
+    const data = await res.json();
+    if (data && data.videoId) {
+      if (iframe) iframe.src = `https://www.youtube.com/embed/${data.videoId}?autoplay=1&enablejsapi=1`;
+      if (watchLink) watchLink.href = data.watchUrl;
+    } else {
+      const fallbackUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(songQuery)}`;
+      if (watchLink) watchLink.href = fallbackUrl;
+    }
+  } catch (e) {
+    if (watchLink) watchLink.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(songQuery)}`;
+  }
 }
 
 function stopSongInJarvis() {

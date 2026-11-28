@@ -192,6 +192,31 @@ def _lookup_wikipedia(query: str) -> Optional[str]:
     return None
 
 
+def lookup_youtube_video(query: str) -> Optional[str]:
+    """Extract top YouTube video ID using search query."""
+    import re
+    import urllib.parse
+    import urllib.request
+    try:
+        clean = urllib.parse.quote(query)
+        url = f"https://www.youtube.com/results?search_query={clean}"
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            }
+        )
+        with urllib.request.urlopen(req, timeout=4.0) as resp:
+            html = resp.read().decode("utf-8", errors="ignore")
+            vids = re.findall(r'\/watch\?v=([a-zA-Z0-9_-]{11})', html)
+            if vids:
+                # Return first unique video ID
+                return vids[0]
+    except Exception:
+        pass
+    return None
+
+
 def _conversational_response(query: str) -> Optional[str]:
     lower = query.lower().strip()
     if lower in ("hello", "hi", "hey", "hello jarvis", "hi jarvis", "hey jarvis"):
@@ -583,6 +608,18 @@ async def universal_dispatcher(request: Request, path_name: str = ""):
         return health()
     if "status" in check_str:
         return status()
+    if "yt-search" in check_str or "youtube-play" in check_str:
+        q = request.query_params.get("q", "")
+        vid = lookup_youtube_video(q) if q else None
+        watch_url = f"https://www.youtube.com/watch?v={vid}" if vid else f"https://www.youtube.com/results?search_query={urllib.parse.quote(q)}"
+        embed_url = f"https://www.youtube.com/embed/{vid}?autoplay=1&enablejsapi=1" if vid else ""
+        return {
+            "success": True,
+            "query": q,
+            "videoId": vid,
+            "watchUrl": watch_url,
+            "embedUrl": embed_url,
+        }
     if "contacts" in check_str:
         return get_contacts()
     if "whatsapp" in check_str:

@@ -384,7 +384,7 @@ function initWebSpeech() {
     speechRecognizer = new SpeechRecognition();
     speechRecognizer.continuous = true;
     speechRecognizer.interimResults = true;
-    speechRecognizer.lang = "en-US";
+    speechRecognizer.lang = navigator.language || "en-IN";
 
     speechRecognizer.onstart = () => {
       isListening = true;
@@ -394,14 +394,6 @@ function initWebSpeech() {
     };
 
     speechRecognizer.onresult = (event) => {
-      // Discard all audio if JARVIS is talking, processing another command, or in cooldown
-      if (isSpeakingTts || isProcessingCommand || window.speechSynthesis.speaking) {
-        return;
-      }
-      if (Date.now() - lastCommandTimestamp < 1200) {
-        return;
-      }
-
       let interim = "";
       let final = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -418,8 +410,8 @@ function initWebSpeech() {
         transcriptEl.innerText = `"${spoken}"`;
       }
 
-      // When speech sentence is final, process immediately with concurrency lock
-      if (event.results[event.results.length - 1].isFinal && final.trim()) {
+      // When speech sentence is final, process immediately
+      if (final.trim()) {
         const cleanCommand = final.trim();
         handleVoiceCommandDispatcher(cleanCommand);
       }
@@ -436,11 +428,11 @@ function initWebSpeech() {
       updateMicButton(false);
       stopAudioVisualizer();
 
-      // Infinite hands-free auto-restart loop (strictly checked for total audio idle)
-      if (isHandsFreeActive && !isSpeakingTts && !isProcessingCommand && !window.speechSynthesis.speaking) {
+      // Infinite hands-free auto-restart loop
+      if (isHandsFreeActive && !isSpeakingTts) {
         clearTimeout(autoRestartTimer);
         autoRestartTimer = setTimeout(() => {
-          if (isHandsFreeActive && !isSpeakingTts && !isProcessingCommand && !window.speechSynthesis.speaking) {
+          if (isHandsFreeActive && !isSpeakingTts) {
             try {
               speechRecognizer.start();
             } catch (e) {}
@@ -1345,23 +1337,34 @@ function toggleHandsFreeMode() {
 }
 
 function toggleVoiceListening() {
+  try { window.speechSynthesis.cancel(); } catch (e) {}
+  isSpeakingTts = false;
+  isProcessingCommand = false;
+
   if (window.AndroidContactBridge && typeof window.AndroidContactBridge.isNative === "function") {
-    if (typeof window.AndroidContactBridge.startVoicePrompt === "function") {
-      try { window.AndroidContactBridge.startVoicePrompt(); } catch (e) {}
-    } else {
-      try { window.AndroidContactBridge.triggerListening(); } catch (e) {}
-    }
-    updateVoiceStateUI("listening", "🎙️ NATIVE LISTENING (SPEAK FREELY)");
+    try { window.AndroidContactBridge.triggerListening(); } catch (e) {}
+    updateVoiceStateUI("listening", "🎙️ LISTENING (SPEAK FREELY)");
+    updateMicButton(true);
+    startAudioVisualizer();
     return;
   }
-  if (isListening) {
-    isHandsFreeActive = false;
-    try { speechRecognizer.stop(); } catch (e) {}
-    updateVoiceStateUI("standby", "STANDBY (CLICK TO TALK)");
-  } else {
-    isHandsFreeActive = true;
-    try { speechRecognizer.start(); } catch (e) {}
-    updateVoiceStateUI("listening", "🎙️ LISTENING (SPEAK FREELY)");
+
+  isHandsFreeActive = true;
+  updateVoiceStateUI("listening", "🎙️ LISTENING (SPEAK FREELY)");
+  updateMicButton(true);
+  startAudioVisualizer();
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition) {
+    try {
+      if (!speechRecognizer) {
+        initWebSpeech();
+      }
+      speechRecognizer.start();
+    } catch (e) {
+      try { speechRecognizer.stop(); } catch (e2) {}
+      setTimeout(() => { try { speechRecognizer.start(); } catch (e3) {} }, 150);
+    }
   }
 }
 

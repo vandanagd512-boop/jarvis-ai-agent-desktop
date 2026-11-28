@@ -214,7 +214,7 @@ async def process_query(req: QueryRequest) -> Dict[str, Any]:
     lower = query.lower()
 
     # 1. YouTube Intent Detection with Song/Search Query Extraction
-    if "youtube" in lower or "yout" in lower or lower.startswith("play "):
+    if ("youtube" in lower or "yout" in lower or lower.startswith("play ")) and "spotify" not in lower:
         clean_target = query
         for prefix in (
             "open youtube and play song",

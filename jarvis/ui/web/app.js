@@ -378,6 +378,9 @@ function initWebSpeech() {
 // --- YouTube Parser: Handles "open yout play song X", "play X on youtube", "play X" ---
 function parseYouTubeCommand(text) {
   let lower = text.toLowerCase().trim();
+  if (lower.includes("spotify")) {
+    return null;
+  }
   if (
     !lower.includes("youtube") &&
     !lower.includes("yout") &&

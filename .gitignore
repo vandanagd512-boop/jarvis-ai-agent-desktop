@@ -52,3 +52,5 @@ android-project/
 *.swo
 .DS_Store
 Thumbs.db
+
+open-jarvis/

@@ -257,7 +257,57 @@ async def process_query(req: QueryRequest) -> Dict[str, Any]:
             "mode": "cloud_intent",
         }
 
-    # 2. Instagram Intent Detection
+    # 2. Spotify Intent Detection
+    if "spotify" in lower:
+        song_query = (
+            query.lower()
+            .replace("play song", "")
+            .replace("play", "")
+            .replace("on spotify", "")
+            .replace("in spotify", "")
+            .replace("spotify", "")
+            .replace("open", "")
+            .strip()
+        )
+        spotify_url = (
+            f"https://open.spotify.com/search/{urllib.parse.quote(song_query)}"
+            if song_query
+            else "https://open.spotify.com"
+        )
+        resp_text = (
+            f"Playing '{song_query}' on Spotify, Sir."
+            if song_query
+            else "Opening Spotify, Sir."
+        )
+        return {
+            "success": True,
+            "response": resp_text,
+            "actions_executed": [
+                {
+                    "action": "play_spotify",
+                    "status": "success",
+                    "arguments": {"query": song_query, "url": spotify_url},
+                }
+            ],
+            "mode": "cloud_intent",
+        }
+
+    # 3. Email & Gmail Intent Detection
+    if "email" in lower or "gmail" in lower or "inbox" in lower:
+        return {
+            "success": True,
+            "response": "Opening your email inbox, Sir.",
+            "actions_executed": [
+                {
+                    "action": "open_email",
+                    "status": "success",
+                    "arguments": {"url": "https://mail.google.com"},
+                }
+            ],
+            "mode": "cloud_intent",
+        }
+
+    # 4. Instagram Intent Detection
     if "instagram" in lower or "insta" in lower:
         return {
             "success": True,

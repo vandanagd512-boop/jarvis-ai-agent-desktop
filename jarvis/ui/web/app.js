@@ -655,6 +655,35 @@ async function handleVoiceCommandDispatcher(rawSpoken) {
     return;
   }
 
+  // 7. Spotify Intent
+  if (spoken.includes("spotify")) {
+    let song = spoken
+      .replace(/^(?:open\s+)?spotify\s+(?:and\s+)?(?:play\s+)?/i, "")
+      .replace(/^(?:play\s+)(?:song\s+)?/i, "")
+      .replace(/\s+(?:on|in)\s+spotify$/i, "")
+      .replace(/^spotify$/i, "")
+      .trim();
+    const spotifyUrl = song
+      ? `https://open.spotify.com/search/${encodeURIComponent(song)}`
+      : "https://open.spotify.com";
+    try { window.open(spotifyUrl, "_blank"); } catch (e) {}
+    const reply = song ? `Playing ${song} on Spotify, Sir.` : "Opening Spotify, Sir.";
+    appendChatMessage("user", rawSpoken);
+    appendChatMessage("assistant", reply);
+    speakVoiceFeedback(reply);
+    return;
+  }
+
+  // 8. Gmail / Email Intent
+  if (spoken.includes("email") || spoken.includes("gmail") || spoken.includes("inbox")) {
+    try { window.open("https://mail.google.com", "_blank"); } catch (e) {}
+    const reply = "Opening your Gmail inbox, Sir.";
+    appendChatMessage("user", rawSpoken);
+    appendChatMessage("assistant", reply);
+    speakVoiceFeedback(reply);
+    return;
+  }
+
   // 4. "What do you see?" / "Read text" / "Describe what is in front of me"
   if (
     spoken.includes("what do you see") ||

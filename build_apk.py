@@ -315,7 +315,8 @@ public class MainActivity extends Activity implements RecognitionListener {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        webView.clearCache(true);
 
         webView.setWebChromeClient(new JarvisChromeClient());
         webView.setWebViewClient(new WebViewClient());

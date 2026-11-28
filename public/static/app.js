@@ -535,27 +535,44 @@ function parseWhatsAppCommand(text) {
     return null;
   }
 
-  let body = lower
-    .replace(/^(?:open\s+)?whatsapp\s+(?:and\s+)?/i, "")
-    .replace(/^(?:send\s+message\s+(?:to\s+)?|text\s+|message\s+|msg\s+)/i, "")
-    .trim();
-
   let recipient = "";
   let message = "";
+  let phone = "";
+  let missingPhone = false;
 
-  if (lower.startsWith("say hi to ") || lower.startsWith("say hello to ")) {
+  // 1. Detect if a direct 10-15 digit phone number is spoken anywhere in the sentence
+  const phoneMatch = lower.match(/(?:\+?\d{1,3}[- ]?)?\(?\d{3}\)?[- ]?\d{3}[- ]?\d{4}|\b\d{10,13}\b/);
+  if (phoneMatch) {
+    phone = phoneMatch[0].replace(/[^\d+]/g, "");
+    recipient = phone;
+    // Extract message by stripping phone number, whatsapp words, and "to/text/send"
+    let clean = lower
+      .replace(phoneMatch[0], "")
+      .replace(/^(?:open\s+)?whatsapp\s+(?:and\s+)?/i, "")
+      .replace(/^(?:send\s+message\s+(?:to\s+)?|text\s+|message\s+|msg\s+)/i, "")
+      .replace(/\bto\b/gi, "")
+      .trim();
+    message = clean || "Hi!";
+  } else if (lower.startsWith("say hi to ") || lower.startsWith("say hello to ")) {
     recipient = lower.replace(/^say\s+(?:hi|hello)\s+to\s+/i, "").trim().split(/\s+/)[0];
     message = "Hi!";
   } else {
-    let m = body.match(/^([a-zA-Z0-9_+]+)\s+(?:saying|that|with\s+message|message)?\s+(.*)$/i);
-    if (m && m[1] && m[2]) {
-      recipient = m[1].trim();
-      message = m[2].trim();
+    // Check "text [message] to [name]" or "send [message] to [name]"
+    let toMatch = lower.match(/(?:text|send|message|msg)\s+(.*?)\s+to\s+([a-zA-Z0-9_+]+)/i);
+    if (toMatch && toMatch[1] && toMatch[2]) {
+      message = toMatch[1].replace(/^(?:message|a\s+message)\s+/i, "").trim();
+      recipient = toMatch[2].trim();
     } else {
-      m = body.match(/^(.*)\s+to\s+([a-zA-Z0-9_+]+)$/i);
+      // Check "text [name] [message]" or "send message to [name] saying [message]"
+      let body = lower
+        .replace(/^(?:open\s+)?whatsapp\s+(?:and\s+)?/i, "")
+        .replace(/^(?:send\s+message\s+(?:to\s+)?|text\s+|message\s+|msg\s+)/i, "")
+        .trim();
+
+      let m = body.match(/^([a-zA-Z0-9_+]+)\s+(?:saying|that|with\s+message|message)?\s+(.*)$/i);
       if (m && m[1] && m[2]) {
-        recipient = m[2].trim();
-        message = m[1].trim();
+        recipient = m[1].trim();
+        message = m[2].trim();
       } else {
         const parts = body.split(/\s+/);
         if (parts.length >= 2) {
@@ -563,6 +580,7 @@ function parseWhatsAppCommand(text) {
           message = parts.slice(1).join(" ");
         } else if (parts.length === 1 && !["app", "chat", "web", "whatsapp"].includes(parts[0])) {
           recipient = parts[0];
+          message = "Hi!";
         }
       }
     }
@@ -572,10 +590,7 @@ function parseWhatsAppCommand(text) {
     recipient = "";
   }
 
-  let phone = "";
-  let missingPhone = false;
-
-  if (recipient) {
+  if (recipient && !phone) {
     if (/^\+?\d{7,15}$/.test(recipient)) {
       phone = recipient;
     } else {
@@ -584,6 +599,11 @@ function parseWhatsAppCommand(text) {
         missingPhone = true;
       }
     }
+  }
+
+  // Ensure Indian mobile numbers without country code get +91 prefix
+  if (phone && phone.replace(/[^\d]/g, "").length === 10) {
+    phone = "91" + phone.replace(/[^\d]/g, "");
   }
 
   const cleanPhone = phone ? phone.replace(/[^\d]/g, "") : "";
@@ -781,14 +801,19 @@ async function handleVoiceCommandDispatcher(rawSpoken) {
       .replace(/\s+(?:on|in)\s+spotify$/i, "")
       .replace(/^spotify$/i, "")
       .trim();
-    const spotifyUrl = song
-      ? `https://open.spotify.com/search/${encodeURIComponent(song)}`
-      : "https://open.spotify.com";
-    try { window.open(spotifyUrl, "_blank"); } catch (e) {}
-    const reply = song ? `Playing ${song} on Spotify, Sir.` : "Opening Spotify, Sir.";
-    appendChatMessage("user", rawSpoken);
-    appendChatMessage("assistant", reply);
-    speakVoiceFeedback(reply);
+    if (song) {
+      // Launch Spotify app directly and also play in JARVIS music player
+      try { window.location.href = `spotify:search:${encodeURIComponent(song)}`; } catch (e) {}
+      await playSongInJarvis(song);
+    } else {
+      try { window.location.href = "spotify:"; } catch (e) {
+        try { window.open("https://open.spotify.com", "_blank"); } catch (e2) {}
+      }
+      const reply = "Opening Spotify, Sir.";
+      appendChatMessage("user", rawSpoken);
+      appendChatMessage("assistant", reply);
+      speakVoiceFeedback(reply);
+    }
     return;
   }
 
@@ -1321,7 +1346,11 @@ function toggleHandsFreeMode() {
 
 function toggleVoiceListening() {
   if (window.AndroidContactBridge && typeof window.AndroidContactBridge.isNative === "function") {
-    try { window.AndroidContactBridge.triggerListening(); } catch (e) {}
+    if (typeof window.AndroidContactBridge.startVoicePrompt === "function") {
+      try { window.AndroidContactBridge.startVoicePrompt(); } catch (e) {}
+    } else {
+      try { window.AndroidContactBridge.triggerListening(); } catch (e) {}
+    }
     updateVoiceStateUI("listening", "🎙️ NATIVE LISTENING (SPEAK FREELY)");
     return;
   }

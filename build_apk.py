@@ -43,8 +43,8 @@ def write_sources():
     manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.jarvis.assistant"
-    android:versionCode="7"
-    android:versionName="7.0">
+    android:versionCode="8"
+    android:versionName="8.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -522,7 +522,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
         String resId = node.getViewIdResourceName();
         if (resId != null) {
             String lowerId = resId.toLowerCase();
-            if (lowerId.endsWith(":id/send") || lowerId.endsWith(":id/send_container") || lowerId.endsWith(":id/send_btn")) {
+            if (lowerId.endsWith(":id/send") || lowerId.endsWith(":id/send_container") || lowerId.endsWith(":id/send_btn") || lowerId.endsWith(":id/voice_note_or_send_btn") || lowerId.contains("send")) {
                 if (performClick(node)) return true;
             }
         }
@@ -530,7 +530,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
         CharSequence desc = node.getContentDescription();
         if (desc != null) {
             String descStr = desc.toString().trim().toLowerCase();
-            if (descStr.equals("send") || descStr.contains("send message")) {
+            if (descStr.equals("send") || descStr.contains("send message") || descStr.equals("send text")) {
                 if (performClick(node)) return true;
             }
         }
@@ -550,11 +550,17 @@ public class JarvisAccessibilityService extends AccessibilityService {
     }
 
     private boolean performClick(AccessibilityNodeInfo node) {
-        AccessibilityNodeInfo curr = node;
+        if (node == null) return false;
+        try {
+            if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        } catch (Exception e) {}
+        AccessibilityNodeInfo curr = node.getParent();
         while (curr != null) {
-            if (curr.isClickable() && curr.isEnabled()) {
-                return curr.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-            }
+            try {
+                if (curr.isClickable() && curr.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    return true;
+                }
+            } catch (Exception e) {}
             curr = curr.getParent();
         }
         return false;

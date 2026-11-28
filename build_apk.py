@@ -43,8 +43,8 @@ def write_sources():
     manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.jarvis.assistant"
-    android:versionCode="1"
-    android:versionName="1.0">
+    android:versionCode="3"
+    android:versionName="3.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -139,6 +139,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.view.WindowManager;
+import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Locale;
 
@@ -354,9 +355,10 @@ public class MainActivity extends Activity implements RecognitionListener {
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "JARVIS is Listening: Speak freely...");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "JARVIS is Listening: Speak your command...");
             startActivityForResult(intent, 202);
         } catch (Exception e) {
+            Toast.makeText(this, "JARVIS Background Listening...", Toast.LENGTH_SHORT).show();
             startNativeListening();
         }
     }
@@ -368,6 +370,7 @@ public class MainActivity extends Activity implements RecognitionListener {
             ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (matches != null && !matches.isEmpty()) {
                 final String text = matches.get(0).replace("'", "\\'");
+                Toast.makeText(this, "JARVIS Heard: " + matches.get(0), Toast.LENGTH_SHORT).show();
                 if (webView != null) {
                     webView.post(new JSDispatcher(webView, "if(typeof handleVoiceCommandDispatcher==='function'){handleVoiceCommandDispatcher('" + text + "');}"));
                 }

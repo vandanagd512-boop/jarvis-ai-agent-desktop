@@ -631,18 +631,18 @@ function parseWhatsAppCommand(text) {
 
 // --- Voice Command Dispatcher (Handles Natural Hands-Free Spoken Intent) ---
 async function handleVoiceCommandDispatcher(rawSpoken) {
-  // Concurrency & overlap prevention lock
-  if (isSpeakingTts || isProcessingCommand || window.speechSynthesis.speaking) {
-    return;
-  }
-  if (Date.now() - lastCommandTimestamp < 1200) {
-    return;
-  }
+  if (!rawSpoken || !rawSpoken.trim()) return;
 
+  // Cancel any ongoing speaking so JARVIS responds to new command immediately
+  try { window.speechSynthesis.cancel(); } catch (e) {}
+  isSpeakingTts = false;
   isProcessingCommand = true;
   lastCommandTimestamp = Date.now();
 
-  // Immediately abort recognizer so it cannot queue more speech while we handle this
+  const liveText = document.getElementById("liveTranscript");
+  if (liveText) liveText.innerText = `"${rawSpoken}"`;
+
+  // Abort recognizer so it cannot queue more speech while we handle this
   if (speechRecognizer) {
     try { speechRecognizer.abort(); } catch (e) {}
   }

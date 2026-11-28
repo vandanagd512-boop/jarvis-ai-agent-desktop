@@ -595,6 +595,21 @@ def handle_get_notes():
 def handle_post_notes(req: NoteCreateRequest):
     return create_note(req)
 
+@app.get("/api/youtube-play")
+@app.get("/youtube-play")
+@app.get("/api/yt-search")
+def handle_youtube_play(q: str = ""):
+    vid = lookup_youtube_video(q) if q else None
+    watch_url = f"https://www.youtube.com/watch?v={vid}" if vid else f"https://www.youtube.com/results?search_query={urllib.parse.quote(q)}"
+    embed_url = f"https://www.youtube.com/embed/{vid}?autoplay=1&enablejsapi=1" if vid else ""
+    return {
+        "success": True,
+        "query": q,
+        "videoId": vid,
+        "watchUrl": watch_url,
+        "embedUrl": embed_url,
+    }
+
 
 # --- Universal Route Dispatcher for Vercel Serverless ---
 @app.api_route("/{path_name:path}", methods=["GET", "POST", "PUT", "DELETE"])

@@ -18,7 +18,13 @@ let animationFrameId = null;
 
 // --- Contact Directory (Real User Contacts - No Dummy Numbers) ---
 const SYSTEM_CONTACTS = {
-  "nandu": "+918197383422"
+  "nandu": "+918197383422",
+  "vandana": "+917483259122",
+  "vandanagowda": "+917483259122",
+  "myself": "+917483259122",
+  "me": "+917483259122",
+  "mom": "+918197383422",
+  "dad": "+918197383422"
 };
 
 function getContactPhone(name) {
@@ -113,37 +119,198 @@ function submitContactPrompt(cardId, name, encodedMsg) {
   }
 }
 
-// --- Direct YouTube Music Player Controller ---
-async function playSongInJarvis(songQuery) {
+// --- Continuous YouTube Jukebox Player & Smart Playlist Queue ---
+const KNOWN_MUSIC_TRACKS = {
+  "believer": { id: "7wtfhZwyrcc", title: "Believer", artist: "Imagine Dragons" },
+  "bones": { id: "TO-_3tck2tg", title: "Bones", artist: "Imagine Dragons" },
+  "radioactive": { id: "ktvTqknDobU", title: "Radioactive", artist: "Imagine Dragons" },
+  "demons": { id: "mWRsgZuwf_8", title: "Demons", artist: "Imagine Dragons" },
+  "starboy": { id: "34Na4j8AVgA", title: "Starboy", artist: "The Weeknd" },
+  "shape of you": { id: "JGwWNGJdvx8", title: "Shape of You", artist: "Ed Sheeran" },
+  "faded": { id: "60ItHLz5WEA", title: "Faded", artist: "Alan Walker" },
+  "unstoppable": { id: "cxjvTXo9WWM", title: "Unstoppable", artist: "Sia" },
+  "stay": { id: "kTJczUoc26U", title: "Stay", artist: "The Kid LAROI, Justin Bieber" },
+  "night changes": { id: "syFZfO_wfMQ", title: "Night Changes", artist: "One Direction" },
+  "perfect": { id: "2Vv-BfVoq4g", title: "Perfect", artist: "Ed Sheeran" },
+  "despacito": { id: "kJQP7kiw5Fk", title: "Despacito", artist: "Luis Fonsi" },
+  "see you again": { id: "RgKAFK5djSk", title: "See You Again", artist: "Wiz Khalifa ft. Charlie Puth" },
+  "dusk till dawn": { id: "tt2k8PGm-TI", title: "Dusk Till Dawn", artist: "ZAYN ft. Sia" },
+  "counting stars": { id: "hT_nvWreIhg", title: "Counting Stars", artist: "OneRepublic" }
+};
+
+let currentSongIndex = 0;
+let currentPlaylist = [];
+let isMusicPlaying = false;
+
+function sendYouTubeIframeCommand(func, args = []) {
+  const iframe = document.getElementById("youtubeIframePlayer");
+  if (!iframe || !iframe.contentWindow) return;
+  try {
+    iframe.contentWindow.postMessage(JSON.stringify({
+      event: "command",
+      func: func,
+      args: args
+    }), "*");
+  } catch (e) {}
+}
+
+function duckMusicVolume() {
+  if (isMusicPlaying) {
+    sendYouTubeIframeCommand("setVolume", [20]);
+  }
+}
+
+function restoreMusicVolume() {
+  if (isMusicPlaying) {
+    sendYouTubeIframeCommand("setVolume", [100]);
+  }
+}
+
+function setupPlaylistForSong(cleanName) {
+  const keys = Object.keys(KNOWN_MUSIC_TRACKS);
+  let matchedKey = keys.find(k => cleanName.includes(k) || k.includes(cleanName));
+  
+  if (matchedKey) {
+    const track = KNOWN_MUSIC_TRACKS[matchedKey];
+    const otherTracks = keys.filter(k => k !== matchedKey).map(k => KNOWN_MUSIC_TRACKS[k]);
+    currentPlaylist = [track, ...otherTracks];
+    currentSongIndex = 0;
+  } else {
+    const customTrack = {
+      id: "",
+      title: cleanName.charAt(0).toUpperCase() + cleanName.slice(1),
+      artist: "YouTube Audio Stream"
+    };
+    const defaultQueue = [
+      KNOWN_MUSIC_TRACKS["believer"],
+      KNOWN_MUSIC_TRACKS["bones"],
+      KNOWN_MUSIC_TRACKS["starboy"],
+      KNOWN_MUSIC_TRACKS["radioactive"],
+      KNOWN_MUSIC_TRACKS["demons"],
+      KNOWN_MUSIC_TRACKS["counting stars"]
+    ];
+    currentPlaylist = [customTrack, ...defaultQueue];
+    currentSongIndex = 0;
+  }
+}
+
+function loadCurrentTrackIntoIframe() {
   const modal = document.getElementById("jarvisMusicPlayerModal");
   const iframe = document.getElementById("youtubeIframePlayer");
   const title = document.getElementById("playerTitle");
+  const subtitle = document.getElementById("playerSubtitle");
   const watchLink = document.getElementById("playerWatchLink");
   const spotifyLink = document.getElementById("playerSpotifyLink");
-  
-  if (modal) modal.classList.remove("hidden");
-  if (title) title.innerText = `NOW PLAYING: ${songQuery.toUpperCase()}`;
+  const playPauseBtn = document.getElementById("playerPlayPauseBtn");
+  if (!iframe) return;
 
+  const currentTrack = currentPlaylist[currentSongIndex] || {
+    id: "7wtfhZwyrcc",
+    title: "Believer",
+    artist: "Imagine Dragons"
+  };
+
+  if (modal) modal.classList.remove("hidden");
+  if (title) title.innerText = `NOW PLAYING: ${currentTrack.title.toUpperCase()}`;
+  if (subtitle) subtitle.innerText = `🎵 ${currentTrack.artist} • Hands-free continuous playback`;
+  if (playPauseBtn) playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i> Pause';
+
+  if (watchLink) {
+    watchLink.href = currentTrack.id 
+      ? `https://www.youtube.com/watch?v=${currentTrack.id}` 
+      : `https://www.youtube.com/results?search_query=${encodeURIComponent(currentTrack.title)}`;
+  }
   if (spotifyLink) {
-    spotifyLink.href = `https://open.spotify.com/search/${encodeURIComponent(songQuery)}`;
+    spotifyLink.href = `https://open.spotify.com/search/${encodeURIComponent(currentTrack.title)}`;
   }
 
-  const reply = `Playing ${songQuery} now, Sir.`;
+  let srcUrl = "";
+  if (currentTrack.id) {
+    srcUrl = `https://www.youtube.com/embed/${currentTrack.id}?autoplay=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`;
+  } else {
+    srcUrl = `https://www.youtube.com/embed?listType=search&list=${encodeURIComponent(currentTrack.title + " " + (currentTrack.artist || ""))}&autoplay=1&enablejsapi=1`;
+  }
+  iframe.src = srcUrl;
+  isMusicPlaying = true;
+
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: currentTrack.title,
+        artist: currentTrack.artist || "JARVIS AI Assistant",
+        album: "JARVIS Hands-Free Music",
+        artwork: [
+          { src: "/static/icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "/static/icon-512.png", sizes: "512x512", type: "image/png" }
+        ]
+      });
+      navigator.mediaSession.setActionHandler('play', () => resumeSongInJarvis());
+      navigator.mediaSession.setActionHandler('pause', () => pauseSongInJarvis());
+      navigator.mediaSession.setActionHandler('previoustrack', () => playPreviousSong());
+      navigator.mediaSession.setActionHandler('nexttrack', () => playNextSong());
+    } catch (e) {}
+  }
+}
+
+async function playSongInJarvis(songQuery) {
+  const clean = songQuery.toLowerCase().trim().replace(/^(?:the\s+)?song\s+/i, "").replace(/\s+song$/i, "");
+  setupPlaylistForSong(clean);
+
+  const currentTrack = currentPlaylist[currentSongIndex];
+  const reply = `Playing ${currentTrack.title} now, Sir. Speak 'next song' or 'pause' at any time.`;
   appendChatMessage("assistant", reply);
   speakVoiceFeedback(reply);
 
-  try {
-    const res = await fetch(`/api?q=${encodeURIComponent(songQuery)}`);
-    const data = await res.json();
-    if (data && data.videoId) {
-      if (iframe) iframe.src = `https://www.youtube.com/embed/${data.videoId}?autoplay=1&enablejsapi=1`;
-      if (watchLink) watchLink.href = data.watchUrl;
-    } else {
-      const fallbackUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(songQuery)}`;
-      if (watchLink) watchLink.href = fallbackUrl;
-    }
-  } catch (e) {
-    if (watchLink) watchLink.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(songQuery)}`;
+  loadCurrentTrackIntoIframe();
+}
+
+function playNextSong() {
+  if (!currentPlaylist || currentPlaylist.length === 0) {
+    setupPlaylistForSong("believer");
+  }
+  currentSongIndex = (currentSongIndex + 1) % currentPlaylist.length;
+  const nextTrack = currentPlaylist[currentSongIndex];
+  const reply = `Playing next song: ${nextTrack.title}, Sir.`;
+  appendChatMessage("assistant", reply);
+  speakVoiceFeedback(reply);
+  loadCurrentTrackIntoIframe();
+}
+
+function playPreviousSong() {
+  if (!currentPlaylist || currentPlaylist.length === 0) return;
+  currentSongIndex = (currentSongIndex - 1 + currentPlaylist.length) % currentPlaylist.length;
+  const prevTrack = currentPlaylist[currentSongIndex];
+  const reply = `Playing previous song: ${prevTrack.title}, Sir.`;
+  appendChatMessage("assistant", reply);
+  speakVoiceFeedback(reply);
+  loadCurrentTrackIntoIframe();
+}
+
+function pauseSongInJarvis() {
+  sendYouTubeIframeCommand("pauseVideo");
+  isMusicPlaying = false;
+  const playPauseBtn = document.getElementById("playerPlayPauseBtn");
+  if (playPauseBtn) playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i> Play';
+  const reply = "Music paused, Sir. Say 'resume' to continue.";
+  appendChatMessage("assistant", reply);
+  speakVoiceFeedback(reply);
+}
+
+function resumeSongInJarvis() {
+  sendYouTubeIframeCommand("playVideo");
+  isMusicPlaying = true;
+  const playPauseBtn = document.getElementById("playerPlayPauseBtn");
+  if (playPauseBtn) playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i> Pause';
+  const reply = "Resuming music, Sir.";
+  appendChatMessage("assistant", reply);
+  speakVoiceFeedback(reply);
+}
+
+function togglePlayPauseMusic() {
+  if (isMusicPlaying) {
+    pauseSongInJarvis();
+  } else {
+    resumeSongInJarvis();
   }
 }
 
@@ -152,6 +319,7 @@ function stopSongInJarvis() {
   const iframe = document.getElementById("youtubeIframePlayer");
   if (iframe) iframe.src = "";
   if (modal) modal.classList.add("hidden");
+  isMusicPlaying = false;
   const reply = "Music playback stopped, Sir.";
   appendChatMessage("assistant", reply);
   speakVoiceFeedback(reply);
@@ -162,6 +330,7 @@ function closeMusicPlayer() {
   const iframe = document.getElementById("youtubeIframePlayer");
   if (iframe) iframe.src = "";
   if (modal) modal.classList.add("hidden");
+  isMusicPlaying = false;
 }
 
 // Audio visualizer canvas
@@ -362,6 +531,9 @@ function initWebSocket() {
   } catch (err) {}
 }
 
+let pendingSpeechTimer = null;
+let lastSpokenTranscript = "";
+
 // --- Hands-Free Web Speech Recognition Engine ---
 function initWebSpeech() {
   // If running inside Android APK with Native SpeechRecognizer Bridge
@@ -410,16 +582,37 @@ function initWebSpeech() {
         transcriptEl.innerText = `"${spoken}"`;
       }
 
-      // When speech sentence is final, process immediately
+      if (spoken) {
+        lastSpokenTranscript = spoken;
+        // Duck music volume so JARVIS hears the user clearly
+        duckMusicVolume();
+      }
+
+      // If speech sentence is marked final by Android, process immediately!
       if (final.trim()) {
+        clearTimeout(pendingSpeechTimer);
         const cleanCommand = final.trim();
+        lastSpokenTranscript = "";
         handleVoiceCommandDispatcher(cleanCommand);
+        return;
+      }
+
+      // On Android mobile Chrome, interimResults often remain without setting isFinal.
+      // Dispatch after a 750ms natural silence pause!
+      if (spoken) {
+        clearTimeout(pendingSpeechTimer);
+        pendingSpeechTimer = setTimeout(() => {
+          if (lastSpokenTranscript && lastSpokenTranscript.trim()) {
+            const clean = lastSpokenTranscript.trim();
+            lastSpokenTranscript = "";
+            handleVoiceCommandDispatcher(clean);
+          }
+        }, 750);
       }
     };
 
     speechRecognizer.onerror = (event) => {
       console.warn("Speech recognition notice:", event.error);
-      const badge = document.getElementById("voiceStateBadge");
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
         updateVoiceStateUI("error", "⚠️ MIC BLOCKED: TAP TO GRANT PERMISSION");
       } else if (event.error === "network") {
@@ -427,18 +620,29 @@ function initWebSpeech() {
       } else if (event.error === "audio-capture") {
         updateVoiceStateUI("error", "⚠️ NO MIC DETECTED — CHECK PERMISSIONS");
       }
+      restoreMusicVolume();
     };
 
     speechRecognizer.onend = () => {
       isListening = false;
       updateMicButton(false);
       stopAudioVisualizer();
+      restoreMusicVolume();
+
+      clearTimeout(pendingSpeechTimer);
+      // If there was spoken text waiting when recognition stopped, dispatch immediately
+      if (lastSpokenTranscript && lastSpokenTranscript.trim()) {
+        const clean = lastSpokenTranscript.trim();
+        lastSpokenTranscript = "";
+        handleVoiceCommandDispatcher(clean);
+        return;
+      }
 
       // Infinite hands-free auto-restart loop
-      if (isHandsFreeActive && !isSpeakingTts) {
+      if (isHandsFreeActive && !isSpeakingTts && !isProcessingCommand) {
         clearTimeout(autoRestartTimer);
         autoRestartTimer = setTimeout(() => {
-          if (isHandsFreeActive && !isSpeakingTts) {
+          if (isHandsFreeActive && !isSpeakingTts && !isProcessingCommand) {
             try {
               speechRecognizer.start();
             } catch (e) {}
@@ -521,6 +725,25 @@ function extractSpokenPhoneNumber(text) {
 // --- WhatsApp Parser: Handles "open whatsapp send message to X hello", "text X hello", "say hi to X" ---
 function parseWhatsAppCommand(text) {
   let lower = text.toLowerCase().trim();
+
+  // Direct generic WhatsApp open
+  if (
+    lower === "open whatsapp" ||
+    lower === "whatsapp" ||
+    lower === "launch whatsapp" ||
+    lower === "open whatsapp app"
+  ) {
+    return {
+      recipient: "",
+      message: "",
+      phone: "",
+      url: "https://wa.me/",
+      appUrl: "whatsapp://",
+      reply: "Opening WhatsApp, Sir.",
+      missingPhone: false
+    };
+  }
+
   if (
     !lower.includes("whatsapp") &&
     !lower.startsWith("send message to") &&
@@ -556,7 +779,7 @@ function parseWhatsAppCommand(text) {
     message = "Hi!";
   } else {
     // Check "text [message] to [name]" or "send [message] to [name]"
-    let toMatch = lower.match(/(?:text|send|message|msg)\s+(.*?)\s+to\s+([a-zA-Z0-9_+]+)/i);
+    let toMatch = lower.match(/(?:text|send\s+message|send|message|msg)\s+(.*?)\s+to\s+(.*?)(?:\s+(?:in|on|via)\s+whatsapp|\s+whatsapp)?$/i);
     if (toMatch && toMatch[1] && toMatch[2]) {
       message = toMatch[1].replace(/^(?:message|a\s+message)\s+/i, "").trim();
       recipient = toMatch[2].trim();
@@ -606,7 +829,7 @@ function parseWhatsAppCommand(text) {
 
   const cleanPhone = phone ? phone.replace(/[^\d]/g, "") : "";
   let waUrl = "https://wa.me/";
-  let waAppUrl = "";
+  let waAppUrl = "whatsapp://";
   if (cleanPhone) {
     waAppUrl = `whatsapp://send?phone=${cleanPhone}&text=${encodeURIComponent(message || "")}`;
     waUrl = `https://wa.me/${cleanPhone}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
@@ -683,16 +906,57 @@ async function handleVoiceCommandDispatcher(rawSpoken) {
     }
   }
 
-  // 1. Music Playback Controls (Stop / Pause / Close)
+  // 1. Hands-Free Continuous Music Playback Controls
   if (
-    spoken === "stop music" ||
-    spoken === "stop song" ||
-    spoken === "pause music" ||
-    spoken === "close music" ||
-    spoken === "stop playing"
+    spoken === "next song" ||
+    spoken === "play next song" ||
+    spoken === "play next" ||
+    spoken === "next" ||
+    spoken === "skip" ||
+    spoken === "skip song" ||
+    spoken === "next track"
   ) {
     appendChatMessage("user", rawSpoken);
-    stopSongInJarvis();
+    playNextSong();
+    return;
+  }
+
+  if (
+    spoken === "previous song" ||
+    spoken === "play previous song" ||
+    spoken === "previous track" ||
+    spoken === "prev song" ||
+    spoken === "last song"
+  ) {
+    appendChatMessage("user", rawSpoken);
+    playPreviousSong();
+    return;
+  }
+
+  if (
+    spoken === "pause" ||
+    spoken === "pause music" ||
+    spoken === "pause song" ||
+    spoken === "stop music" ||
+    spoken === "stop song" ||
+    spoken === "stop playing" ||
+    spoken === "close music"
+  ) {
+    appendChatMessage("user", rawSpoken);
+    pauseSongInJarvis();
+    return;
+  }
+
+  if (
+    spoken === "resume" ||
+    spoken === "resume music" ||
+    spoken === "resume song" ||
+    spoken === "continue music" ||
+    spoken === "play music" ||
+    spoken === "unpause"
+  ) {
+    appendChatMessage("user", rawSpoken);
+    resumeSongInJarvis();
     return;
   }
 
@@ -713,18 +977,22 @@ async function handleVoiceCommandDispatcher(rawSpoken) {
     }
   }
 
-  // 3. YouTube Intent with Auto-Playing Song Player
+  // 3. YouTube Intent with Auto-Playing Song Player & Smart Queue
   const ytIntent = parseYouTubeCommand(spoken);
   if (ytIntent) {
     appendChatMessage("user", rawSpoken);
     if (ytIntent.song) {
-      // Actually play the song directly inside the embedded player with audio stream
+      // Play the song directly inside the continuous embedded player
       playSongInJarvis(ytIntent.song);
     } else {
-      // Just opening YouTube homepage
-      try { window.open(ytIntent.url, "_blank"); } catch (e) {}
+      // Open YouTube homepage via location.href to prevent popup blocking
       appendChatMessage("assistant", ytIntent.reply);
       speakVoiceFeedback(ytIntent.reply);
+      try {
+        window.location.href = "vnd.youtube://www.youtube.com";
+      } catch (e) {
+        window.location.href = ytIntent.url;
+      }
     }
     return;
   }
@@ -949,6 +1217,7 @@ function speakVoiceFeedback(text, onComplete) {
   if (!isSpeechEnabled || !("speechSynthesis" in window)) {
     isProcessingCommand = false;
     isSpeakingTts = false;
+    restoreMusicVolume();
     if (onComplete) onComplete();
     return;
   }
@@ -956,6 +1225,7 @@ function speakVoiceFeedback(text, onComplete) {
   try {
     window.speechSynthesis.cancel();
     isSpeakingTts = true;
+    duckMusicVolume();
 
     // Immediately abort speech recognition so it captures NO audio while JARVIS speaks
     if (speechRecognizer) {
@@ -969,33 +1239,42 @@ function speakVoiceFeedback(text, onComplete) {
     utterance.pitch = 1.0;
 
     let hasHandledCompletion = false;
+    let fallbackTimer = null;
+
     const handleCompletion = () => {
       if (hasHandledCompletion) return;
       hasHandledCompletion = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       isSpeakingTts = false;
       isProcessingCommand = false;
+      restoreMusicVolume();
       updateVoiceStateUI("listening", "🎙️ LISTENING (SPEAK FREELY)");
 
       if (onComplete) onComplete();
 
-      // Generous 600ms echo-settling window before re-activating microphone
+      // Generous 500ms echo-settling window before re-activating microphone
       clearTimeout(autoRestartTimer);
       autoRestartTimer = setTimeout(() => {
-        if (isHandsFreeActive && !isSpeakingTts && !isProcessingCommand && !window.speechSynthesis.speaking) {
+        if (isHandsFreeActive && !isSpeakingTts && !isProcessingCommand) {
           try {
             speechRecognizer.start();
           } catch (e) {}
         }
-      }, 600);
+      }, 500);
     };
 
     utterance.onend = handleCompletion;
     utterance.onerror = handleCompletion;
 
+    // Guaranteed fallback safety timer (solves mobile Chrome dropping utterance.onend)
+    const safetyMs = Math.max(1600, spoken.length * 80);
+    fallbackTimer = setTimeout(handleCompletion, safetyMs);
+
     window.speechSynthesis.speak(utterance);
   } catch (e) {
     isSpeakingTts = false;
     isProcessingCommand = false;
+    restoreMusicVolume();
   }
 }
 
@@ -1246,18 +1525,39 @@ async function handleCreateNote(e) {
 async function launchApp(appName) {
   const norm = appName.toLowerCase().trim();
   if (norm === "whatsapp") {
-    try { window.open("https://wa.me/", "_blank"); } catch (e) {}
     speakVoiceFeedback("Opening WhatsApp, Sir.");
+    try {
+      window.location.href = "whatsapp://";
+    } catch (e) {
+      window.location.href = "https://wa.me/";
+    }
     return;
   }
   if (norm === "youtube") {
-    try { window.open("https://www.youtube.com", "_blank"); } catch (e) {}
     speakVoiceFeedback("Opening YouTube, Sir.");
+    try {
+      window.location.href = "vnd.youtube://www.youtube.com";
+    } catch (e) {
+      window.location.href = "https://www.youtube.com";
+    }
     return;
   }
   if (norm === "instagram") {
-    try { window.open("https://www.instagram.com", "_blank"); } catch (e) {}
     speakVoiceFeedback("Opening Instagram, Sir.");
+    try {
+      window.location.href = "instagram://";
+    } catch (e) {
+      window.location.href = "https://www.instagram.com";
+    }
+    return;
+  }
+  if (norm === "linkedin") {
+    speakVoiceFeedback("Opening LinkedIn, Sir.");
+    try {
+      window.location.href = "linkedin://";
+    } catch (e) {
+      window.location.href = "https://www.linkedin.com";
+    }
     return;
   }
 }
@@ -1346,6 +1646,7 @@ function toggleVoiceListening() {
   try { window.speechSynthesis.cancel(); } catch (e) {}
   isSpeakingTts = false;
   isProcessingCommand = false;
+  restoreMusicVolume();
 
   if (window.AndroidContactBridge && typeof window.AndroidContactBridge.isNative === "function") {
     try { window.AndroidContactBridge.triggerListening(); } catch (e) {}
@@ -1366,11 +1667,11 @@ function toggleVoiceListening() {
       if (!speechRecognizer) {
         initWebSpeech();
       }
-      speechRecognizer.start();
-    } catch (e) {
-      try { speechRecognizer.stop(); } catch (e2) {}
-      setTimeout(() => { try { speechRecognizer.start(); } catch (e3) {} }, 150);
-    }
+      try { speechRecognizer.abort(); } catch (eAbort) {}
+      setTimeout(() => {
+        try { speechRecognizer.start(); } catch (e3) {}
+      }, 120);
+    } catch (e) {}
   }
 }
 

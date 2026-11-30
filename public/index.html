@@ -146,9 +146,9 @@
           </p>
         </div>
       </div>
-      <a href="/jarvis.apk?v=8.0" download="jarvis.apk" class="w-full sm:w-auto px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase tracking-wider rounded-xl shadow-[0_0_15px_rgba(0,245,160,0.5)] transition flex items-center justify-center gap-2 flex-shrink-0">
+      <a href="/jarvis.apk?v=9.0" download="jarvis.apk" class="w-full sm:w-auto px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase tracking-wider rounded-xl shadow-[0_0_15px_rgba(0,245,160,0.5)] transition flex items-center justify-center gap-2 flex-shrink-0">
         <i class="fa-solid fa-download"></i>
-        <span>Download APK (v8.0 Auto-Send)</span>
+        <span>Download APK (v9.0 Hands-Free)</span>
       </a>
     </div>
   </div>
@@ -177,13 +177,31 @@
       <iframe id="youtubeIframePlayer" class="w-full h-full" src="" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
     </div>
 
+    <!-- Hands-Free Spoken Hints & Control Bar -->
+    <div class="mt-2.5 flex items-center justify-between gap-2">
+      <button onclick="playPreviousSong()" type="button" class="flex-1 py-2 px-3 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/50 rounded-xl text-xs font-bold text-cyan-300 flex items-center justify-center gap-1.5 transition">
+        <i class="fa-solid fa-backward-step"></i> Prev
+      </button>
+      <button id="playerPlayPauseBtn" onclick="togglePlayPauseMusic()" type="button" class="flex-1 py-2 px-3 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/50 rounded-xl text-xs font-bold text-emerald-300 flex items-center justify-center gap-1.5 transition">
+        <i class="fa-solid fa-pause"></i> Pause
+      </button>
+      <button onclick="playNextSong()" type="button" class="flex-1 py-2 px-3 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/50 rounded-xl text-xs font-bold text-cyan-300 flex items-center justify-center gap-1.5 transition">
+        Next <i class="fa-solid fa-forward-step"></i>
+      </button>
+    </div>
+    <div class="mt-2 text-center">
+      <p class="text-[11px] text-cyan-300/90 font-mono tracking-wide">
+        🎙️ <i>Hands-Free Voice Active: Just say <b>"Next song"</b>, <b>"Pause"</b>, or <b>"Play [Song]"</b> anytime!</i>
+      </p>
+    </div>
+
     <!-- Quick Play in Native Apps (YouTube / Spotify) -->
     <div id="playerAppButtons" class="mt-2.5 flex items-center justify-between gap-2">
       <a id="playerWatchLink" href="https://www.youtube.com" target="_blank" class="flex-1 px-3 py-2 bg-red-600/90 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(239,68,68,0.4)]">
-        <i class="fa-brands fa-youtube text-sm"></i> Play in YouTube App
+        <i class="fa-brands fa-youtube text-sm"></i> YouTube App
       </a>
       <a id="playerSpotifyLink" href="https://open.spotify.com" target="_blank" class="flex-1 px-3 py-2 bg-emerald-600/90 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(16,185,129,0.4)]">
-        <i class="fa-brands fa-spotify text-sm"></i> Play on Spotify
+        <i class="fa-brands fa-spotify text-sm"></i> Spotify App
       </a>
     </div>
   </div>
@@ -330,7 +348,7 @@
   </div>
 
   <!-- JavaScript Controller -->
-  <script src="/static/app.js?v=5.0"></script>
+  <script src="/static/app.js?v=9.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

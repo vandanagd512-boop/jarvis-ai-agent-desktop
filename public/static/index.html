@@ -51,6 +51,13 @@
         <div id="liveClock" class="text-xs font-mono font-bold text-cyan-300">00:00:00</div>
       </div>
 
+      <!-- Android APK Direct Download -->
+      <a href="/jarvis.apk" download="jarvis.apk" class="flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs px-3 py-1.5 rounded-xl border border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.4)] transition" title="Download JARVIS Hands-Free Android APK">
+        <i class="fa-brands fa-android text-sm text-emerald-200"></i>
+        <span class="hidden md:inline">Download APK</span>
+        <span class="md:hidden">APK</span>
+      </a>
+
       <!-- Hands-Free Active Indicator -->
       <button onclick="toggleHandsFreeMode()" type="button" class="flex items-center gap-2 bg-emerald-950/60 hover:bg-emerald-900/80 px-3 py-1.5 rounded-xl border border-emerald-400 text-emerald-300 shadow-[0_0_12px_rgba(0,245,160,0.3)] transition" title="Tap to Toggle Hands-Free Listening">
         <span id="handsFreeDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
@@ -122,6 +129,28 @@
         <span class="text-[10px] text-amber-300">Spoken Notes & Checklist</span>
       </button>
     </div>
+
+    <!-- Native Android APK Hands-Free Banner -->
+    <div class="w-full max-w-2xl mt-4 p-3.5 bg-gradient-to-r from-emerald-950/80 via-teal-950/70 to-black/80 rounded-2xl border-2 border-emerald-400 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-[0_0_20px_rgba(16,185,129,0.3)]">
+      <div class="flex items-center gap-3 text-left">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400 flex items-center justify-center text-emerald-400 text-2xl flex-shrink-0">
+          <i class="fa-brands fa-android"></i>
+        </div>
+        <div>
+          <div class="text-xs sm:text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+            <span>JARVIS Android APK (Full Hands-Free)</span>
+            <span class="px-2 py-0.5 rounded text-[9px] bg-emerald-400 text-black font-extrabold">Auto WhatsApp Send</span>
+          </div>
+          <p class="text-[11px] text-emerald-200/80 mt-0.5">
+            Auto-clicks "Send" in WhatsApp, listens in background with screen locked, built for blind users.
+          </p>
+        </div>
+      </div>
+      <a href="/jarvis.apk?v=9.0" download="jarvis.apk" class="w-full sm:w-auto px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase tracking-wider rounded-xl shadow-[0_0_15px_rgba(0,245,160,0.5)] transition flex items-center justify-center gap-2 flex-shrink-0">
+        <i class="fa-solid fa-download"></i>
+        <span>Download APK (v9.0 Hands-Free)</span>
+      </a>
+    </div>
   </div>
 
   <!-- Direct Embedded YouTube Music Player (Plays Song Aloud Automatically) -->
@@ -146,6 +175,34 @@
     <!-- Responsive Video/Audio Container with Autoplay -->
     <div class="relative w-full aspect-video max-h-72 rounded-xl overflow-hidden bg-black border border-cyan-500/30">
       <iframe id="youtubeIframePlayer" class="w-full h-full" src="" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+    </div>
+
+    <!-- Hands-Free Spoken Hints & Control Bar -->
+    <div class="mt-2.5 flex items-center justify-between gap-2">
+      <button onclick="playPreviousSong()" type="button" class="flex-1 py-2 px-3 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/50 rounded-xl text-xs font-bold text-cyan-300 flex items-center justify-center gap-1.5 transition">
+        <i class="fa-solid fa-backward-step"></i> Prev
+      </button>
+      <button id="playerPlayPauseBtn" onclick="togglePlayPauseMusic()" type="button" class="flex-1 py-2 px-3 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/50 rounded-xl text-xs font-bold text-emerald-300 flex items-center justify-center gap-1.5 transition">
+        <i class="fa-solid fa-pause"></i> Pause
+      </button>
+      <button onclick="playNextSong()" type="button" class="flex-1 py-2 px-3 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/50 rounded-xl text-xs font-bold text-cyan-300 flex items-center justify-center gap-1.5 transition">
+        Next <i class="fa-solid fa-forward-step"></i>
+      </button>
+    </div>
+    <div class="mt-2 text-center">
+      <p class="text-[11px] text-cyan-300/90 font-mono tracking-wide">
+        🎙️ <i>Hands-Free Voice Active: Just say <b>"Next song"</b>, <b>"Pause"</b>, or <b>"Play [Song]"</b> anytime!</i>
+      </p>
+    </div>
+
+    <!-- Quick Play in Native Apps (YouTube / Spotify) -->
+    <div id="playerAppButtons" class="mt-2.5 flex items-center justify-between gap-2">
+      <a id="playerWatchLink" href="https://www.youtube.com" target="_blank" class="flex-1 px-3 py-2 bg-red-600/90 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(239,68,68,0.4)]">
+        <i class="fa-brands fa-youtube text-sm"></i> YouTube App
+      </a>
+      <a id="playerSpotifyLink" href="https://open.spotify.com" target="_blank" class="flex-1 px-3 py-2 bg-emerald-600/90 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(16,185,129,0.4)]">
+        <i class="fa-brands fa-spotify text-sm"></i> Spotify App
+      </a>
     </div>
   </div>
 
@@ -291,7 +348,7 @@
   </div>
 
   <!-- JavaScript Controller -->
-  <script src="/static/app.js?v=3.5"></script>
+  <script src="/static/app.js?v=9.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

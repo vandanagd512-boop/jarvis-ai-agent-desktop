@@ -1,8 +1,8 @@
-const CACHE_NAME = 'jarvis-v3.5';
+const CACHE_NAME = 'jarvis-v9.0';
 const ASSETS = [
   '/',
-  '/static/styles.css?v=3.5',
-  '/static/app.js?v=3.5',
+  '/static/styles.css?v=9.0',
+  '/static/app.js?v=9.0',
   '/static/icon-192.png',
   '/static/icon-512.png',
   '/manifest.json'

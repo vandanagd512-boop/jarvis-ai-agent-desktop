@@ -43,8 +43,8 @@ def write_sources():
     manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.jarvis.assistant"
-    android:versionCode="8"
-    android:versionName="8.0">
+    android:versionCode="9"
+    android:versionName="9.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
